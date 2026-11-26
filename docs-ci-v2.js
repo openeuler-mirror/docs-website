@@ -4,10 +4,11 @@
  * 该脚本用于对 pr 变更的文档内容进行检查。
  * 
  * 命令行参数说明：
- * --repoPath                     必需，文档仓库存储路径
+ * --repoPath                     可选，文档仓库存储路径；与 --mdPath 二选一（至少传一个），传 --mdPath 时可作为其相对路径的基准目录
+ * --mdPath                       可选，单篇文档路径（.md/.mdx），传入后只检查该文件并忽略配置中的 doc_path 过滤；相对路径以 --repoPath 为基准，未传 --repoPath 时以当前目录为基准
  * --targetOwnerRepo              必需，目标仓库信息，格式为 "owner/repo"
  * --targetBranch                 必需，目标分支名
- * --ciConfigUrl                  必需，CI配置文件URL，可填本地地址或远程地址，如果不是http开头则当成本地文件获取
+ * --ciConfigUrl                  必需，CI配置文件URL，支持总配置（config.json）与单仓库配置（.docs-ci.yaml），可填本地地址或远程地址，如果不是http开头则当成本地文件获取
  * --targetOwnerName              可选，目标仓库信息，格式为 "owner/name"，有的仓库会重命名与 git 仓库地址中的 repo 名称不一样，name为重命名后的名称
  * --checkAll                     可选，是否检查所有 .md 文件，默认为 false，只检查变更的 .md 文件，要检查所有请传递 true
  * --detailUrl                    可选，详细结果页面链接
@@ -21,6 +22,7 @@
  * 支持的检查项：
  * - markdownlint: Markdown格式规范检查
  * - tag-closed-check: HTML标签闭合检查
+ * - frontmatter-check: frontmatter 格式与 YAML 语法检查
  * - link-validity-check: 链接有效性检查
  * - resource-existence-check: 资源文件存在性检查
  * - toc-check: _toc.yaml 检查
@@ -28,17 +30,22 @@
  * - file-naming-check: 文件命名规范检查
  * - file-naming-consistency-check: 中英文文件命名一致性检查
  * 
+ * 配置格式：
+ * - config.json：总配置，一个文件管理多个仓库
+ * - .docs-ci.yaml：单仓库配置，一个文件只描述一个仓库，加载后会被归一化为仓库配置；支持通过 extend_config_url 继承一份基础配置（仅一层）
+ * 
  * 输出结果：
  * 脚本执行完成后会在当前目录生成 output.md 文件，包含检查结果详情。
  * 
  * 注意事项：
- * 1. 请确保 --repoPath 是文档所在的目录，脚本执行后也会将检查的文件路径打印出
+ * 1. 请确保 --repoPath 是文档所在的目录（或使用 --mdPath 指定单篇文档），脚本执行后也会将检查的文件路径打印出
  * 2. 请确认执行环境中文能够正常输出，否则存在中文文件时会导致获取的路径是乱码
  * 3. output.md 不一定包含所有检查结果，当检查出很多错误时会被截取显示，所有检查结果请查看 log 输出，或者将 --outputCount 调为更大的值
  * 4. --targetOwnerRepo 和 --targetBranch 只用于获取 CI 配置，与要检查的仓库名称和分支无关
  * 5. --detailUrl 是 | 检查项 | 检查结果 | 详情 | 这个表格中，详情这一列的链接回填项，不传递将没有详情这一列
- * 6. --ciConfigUrl 相关配置请查阅 https://atomgit.com/openeuler/docs/blob/stable-common/.doctools/%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6%E8%AF%B4%E6%98%8E.md 配置说明
+ * 6. --ciConfigUrl 相关配置请查阅 https://gitcode.com/openeuler/docs-website/blob/ci/README.md 和 https://gitcode.com/openeuler/docs-website/blob/ci/README.json.md 配置说明
  * 7. 非 --checkAll 模式下，若 PR 中存在文档删除变更（含重命名前的旧路径），且启用了 link-validity-check 或 resource-existence-check 中的任意一项，将在变更文件检查完成后单独对全量 md 文件执行删除文件引用扫描；命中的引用按节点类型分别归入 link-validity-check（link 节点、a 标签）与 resource-existence-check（image 节点、img/source/video/audio/image 标签、<<< 嵌入）；只启用一项时仅扫描对应类别的节点，避免污染未启用的检查项；--checkAll 全量模式下不进行该检查
+ * 8. .docs-ci.yaml 的字段说明见 https://gitcode.com/openeuler/docs-website/blob/master/.doctools/README-yaml.md
  * 
  * 使用示例：
  * node docs-ci-v2.js \
@@ -48,6 +55,21 @@
     --detailUrl="Your Detail Url" \
     --outputCount="20" \
     --ciConfigUrl="https://raw.atomgit.com/openeuler/docs-website/raw/ci/repo_ci.json" 
+ *
+ * 使用单仓库 YAML 配置：
+ * node docs-ci-v2.js \
+    --repoPath="Your Repo Path" \
+    --targetOwnerRepo="owner/repo" \
+    --targetBranch="branch" \
+    --ciConfigUrl="./.docs-ci.yaml"
+ *
+ * 只检查单篇文档：
+ * node docs-ci-v2.js \
+    --repoPath="Your Repo Path" \
+    --mdPath="docs/zh/example.md" \
+    --targetOwnerRepo="owner/repo" \
+    --targetBranch="branch" \
+    --ciConfigUrl="./.docs-ci.yaml"
  */
 "use strict";
 var __create = Object.create;
@@ -84513,7 +84535,7 @@ var require_identity = __commonJS({
     var NODE_TYPE = Symbol.for("yaml.node.type");
     var isAlias2 = /* @__PURE__ */ __name((node2) => !!node2 && typeof node2 === "object" && node2[NODE_TYPE] === ALIAS, "isAlias");
     var isDocument = /* @__PURE__ */ __name((node2) => !!node2 && typeof node2 === "object" && node2[NODE_TYPE] === DOC, "isDocument");
-    var isMap3 = /* @__PURE__ */ __name((node2) => !!node2 && typeof node2 === "object" && node2[NODE_TYPE] === MAP, "isMap");
+    var isMap4 = /* @__PURE__ */ __name((node2) => !!node2 && typeof node2 === "object" && node2[NODE_TYPE] === MAP, "isMap");
     var isPair2 = /* @__PURE__ */ __name((node2) => !!node2 && typeof node2 === "object" && node2[NODE_TYPE] === PAIR, "isPair");
     var isScalar2 = /* @__PURE__ */ __name((node2) => !!node2 && typeof node2 === "object" && node2[NODE_TYPE] === SCALAR, "isScalar");
     var isSeq3 = /* @__PURE__ */ __name((node2) => !!node2 && typeof node2 === "object" && node2[NODE_TYPE] === SEQ, "isSeq");
@@ -84551,7 +84573,7 @@ var require_identity = __commonJS({
     exports2.isAlias = isAlias2;
     exports2.isCollection = isCollection;
     exports2.isDocument = isDocument;
-    exports2.isMap = isMap3;
+    exports2.isMap = isMap4;
     exports2.isNode = isNode2;
     exports2.isPair = isPair2;
     exports2.isScalar = isScalar2;
@@ -84580,17 +84602,17 @@ var require_visit = __commonJS({
     visit3.BREAK = BREAK;
     visit3.SKIP = SKIP3;
     visit3.REMOVE = REMOVE;
-    function visit_(key, node2, visitor, path26) {
-      const ctrl = callVisitor(key, node2, visitor, path26);
+    function visit_(key, node2, visitor, path27) {
+      const ctrl = callVisitor(key, node2, visitor, path27);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path26, ctrl);
-        return visit_(key, ctrl, visitor, path26);
+        replaceNode(key, path27, ctrl);
+        return visit_(key, ctrl, visitor, path27);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path26 = Object.freeze(path26.concat(node2));
+          path27 = Object.freeze(path27.concat(node2));
           for (let i = 0; i < node2.items.length; ++i) {
-            const ci2 = visit_(i, node2.items[i], visitor, path26);
+            const ci2 = visit_(i, node2.items[i], visitor, path27);
             if (typeof ci2 === "number")
               i = ci2 - 1;
             else if (ci2 === BREAK)
@@ -84601,13 +84623,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path26 = Object.freeze(path26.concat(node2));
-          const ck = visit_("key", node2.key, visitor, path26);
+          path27 = Object.freeze(path27.concat(node2));
+          const ck = visit_("key", node2.key, visitor, path27);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = visit_("value", node2.value, visitor, path26);
+          const cv = visit_("value", node2.value, visitor, path27);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -84630,17 +84652,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP3;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node2, visitor, path26) {
-      const ctrl = await callVisitor(key, node2, visitor, path26);
+    async function visitAsync_(key, node2, visitor, path27) {
+      const ctrl = await callVisitor(key, node2, visitor, path27);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path26, ctrl);
-        return visitAsync_(key, ctrl, visitor, path26);
+        replaceNode(key, path27, ctrl);
+        return visitAsync_(key, ctrl, visitor, path27);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path26 = Object.freeze(path26.concat(node2));
+          path27 = Object.freeze(path27.concat(node2));
           for (let i = 0; i < node2.items.length; ++i) {
-            const ci2 = await visitAsync_(i, node2.items[i], visitor, path26);
+            const ci2 = await visitAsync_(i, node2.items[i], visitor, path27);
             if (typeof ci2 === "number")
               i = ci2 - 1;
             else if (ci2 === BREAK)
@@ -84651,13 +84673,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path26 = Object.freeze(path26.concat(node2));
-          const ck = await visitAsync_("key", node2.key, visitor, path26);
+          path27 = Object.freeze(path27.concat(node2));
+          const ck = await visitAsync_("key", node2.key, visitor, path27);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = await visitAsync_("value", node2.value, visitor, path26);
+          const cv = await visitAsync_("value", node2.value, visitor, path27);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -84686,24 +84708,24 @@ var require_visit = __commonJS({
       return visitor;
     }
     __name(initVisitor, "initVisitor");
-    function callVisitor(key, node2, visitor, path26) {
+    function callVisitor(key, node2, visitor, path27) {
       if (typeof visitor === "function")
-        return visitor(key, node2, path26);
+        return visitor(key, node2, path27);
       if (identity.isMap(node2))
-        return visitor.Map?.(key, node2, path26);
+        return visitor.Map?.(key, node2, path27);
       if (identity.isSeq(node2))
-        return visitor.Seq?.(key, node2, path26);
+        return visitor.Seq?.(key, node2, path27);
       if (identity.isPair(node2))
-        return visitor.Pair?.(key, node2, path26);
+        return visitor.Pair?.(key, node2, path27);
       if (identity.isScalar(node2))
-        return visitor.Scalar?.(key, node2, path26);
+        return visitor.Scalar?.(key, node2, path27);
       if (identity.isAlias(node2))
-        return visitor.Alias?.(key, node2, path26);
+        return visitor.Alias?.(key, node2, path27);
       return void 0;
     }
     __name(callVisitor, "callVisitor");
-    function replaceNode(key, path26, node2) {
-      const parent = path26[path26.length - 1];
+    function replaceNode(key, path27, node2) {
+      const parent = path27[path27.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node2;
       } else if (identity.isPair(parent)) {
@@ -85333,10 +85355,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node3 = require_Node();
-    function collectionFromPath(schema, path26, value2) {
+    function collectionFromPath(schema, path27, value2) {
       let v = value2;
-      for (let i = path26.length - 1; i >= 0; --i) {
-        const k2 = path26[i];
+      for (let i = path27.length - 1; i >= 0; --i) {
+        const k2 = path27[i];
         if (typeof k2 === "number" && Number.isInteger(k2) && k2 >= 0) {
           const a = [];
           a[k2] = v;
@@ -85356,7 +85378,7 @@ var require_Collection = __commonJS({
       });
     }
     __name(collectionFromPath, "collectionFromPath");
-    var isEmptyPath = /* @__PURE__ */ __name((path26) => path26 == null || typeof path26 === "object" && !!path26[Symbol.iterator]().next().done, "isEmptyPath");
+    var isEmptyPath = /* @__PURE__ */ __name((path27) => path27 == null || typeof path27 === "object" && !!path27[Symbol.iterator]().next().done, "isEmptyPath");
     var Collection = class extends Node3.NodeBase {
       static {
         __name(this, "Collection");
@@ -85389,11 +85411,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path26, value2) {
-        if (isEmptyPath(path26))
+      addIn(path27, value2) {
+        if (isEmptyPath(path27))
           this.add(value2);
         else {
-          const [key, ...rest] = path26;
+          const [key, ...rest] = path27;
           const node2 = this.get(key, true);
           if (identity.isCollection(node2))
             node2.addIn(rest, value2);
@@ -85407,8 +85429,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path26) {
-        const [key, ...rest] = path26;
+      deleteIn(path27) {
+        const [key, ...rest] = path27;
         if (rest.length === 0)
           return this.delete(key);
         const node2 = this.get(key, true);
@@ -85422,8 +85444,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path26, keepScalar) {
-        const [key, ...rest] = path26;
+      getIn(path27, keepScalar) {
+        const [key, ...rest] = path27;
         const node2 = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node2) ? node2.value : node2;
@@ -85441,8 +85463,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path26) {
-        const [key, ...rest] = path26;
+      hasIn(path27) {
+        const [key, ...rest] = path27;
         if (rest.length === 0)
           return this.has(key);
         const node2 = this.get(key, true);
@@ -85452,8 +85474,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path26, value2) {
-        const [key, ...rest] = path26;
+      setIn(path27, value2) {
+        const [key, ...rest] = path27;
         if (rest.length === 0) {
           this.set(key, value2);
         } else {
@@ -88026,9 +88048,9 @@ var require_Document = __commonJS({
           this.contents.add(value2);
       }
       /** Adds a value to the document. */
-      addIn(path26, value2) {
+      addIn(path27, value2) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path26, value2);
+          this.contents.addIn(path27, value2);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -88103,14 +88125,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path26) {
-        if (Collection.isEmptyPath(path26)) {
+      deleteIn(path27) {
+        if (Collection.isEmptyPath(path27)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path26) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path27) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -88125,10 +88147,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path26, keepScalar) {
-        if (Collection.isEmptyPath(path26))
+      getIn(path27, keepScalar) {
+        if (Collection.isEmptyPath(path27))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path26, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path27, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -88139,10 +88161,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path26) {
-        if (Collection.isEmptyPath(path26))
+      hasIn(path27) {
+        if (Collection.isEmptyPath(path27))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path26) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path27) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -88159,13 +88181,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path26, value2) {
-        if (Collection.isEmptyPath(path26)) {
+      setIn(path27, value2) {
+        if (Collection.isEmptyPath(path27)) {
           this.contents = value2;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path26), value2);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path27), value2);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path26, value2);
+          this.contents.setIn(path27, value2);
         }
       }
       /**
@@ -88766,9 +88788,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = /* @__PURE__ */ __name((token) => token && (token.type === "block-map" || token.type === "block-seq"), "isBlock");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap3 = fc.start.source === "{";
-      const fcName = isMap3 ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap3 ? YAMLMap2.YAMLMap : YAMLSeq2.YAMLSeq);
+      const isMap4 = fc.start.source === "{";
+      const fcName = isMap4 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap4 ? YAMLMap2.YAMLMap : YAMLSeq2.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -88804,7 +88826,7 @@ var require_resolve_flow_collection = __commonJS({
             offset2 = props.end;
             continue;
           }
-          if (!isMap3 && ctx.options.strict && utilContainsNewline.containsNewline(key))
+          if (!isMap4 && ctx.options.strict && utilContainsNewline.containsNewline(key))
             onError(
               key,
               // checked by containsNewline()
@@ -88844,7 +88866,7 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap3 && !sep2 && !props.found) {
+        if (!isMap4 && !sep2 && !props.found) {
           const valueNode = value2 ? composeNode(ctx, value2, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
           coll.items.push(valueNode);
           offset2 = valueNode.range[2];
@@ -88867,7 +88889,7 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap3 && !props.found && ctx.options.strict) {
+            if (!isMap4 && !props.found && ctx.options.strict) {
               if (sep2)
                 for (const st2 of sep2) {
                   if (st2 === valueProps.found)
@@ -88899,7 +88921,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap3) {
+          if (isMap4) {
             const map6 = coll;
             if (utilMapIncludes.mapIncludes(ctx, map6.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -88915,7 +88937,7 @@ var require_resolve_flow_collection = __commonJS({
           offset2 = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap3 ? "}" : "]";
+      const expectedEnd = isMap4 ? "}" : "]";
       const [ce2, ...ee] = fc.end;
       let cePos = offset2;
       if (ce2?.source === expectedEnd)
@@ -90174,9 +90196,9 @@ var require_cst_visit = __commonJS({
     visit3.BREAK = BREAK;
     visit3.SKIP = SKIP3;
     visit3.REMOVE = REMOVE;
-    visit3.itemAtPath = (cst, path26) => {
+    visit3.itemAtPath = (cst, path27) => {
       let item = cst;
-      for (const [field, index2] of path26) {
+      for (const [field, index2] of path27) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index2];
@@ -90185,23 +90207,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit3.parentCollection = (cst, path26) => {
-      const parent = visit3.itemAtPath(cst, path26.slice(0, -1));
-      const field = path26[path26.length - 1][0];
+    visit3.parentCollection = (cst, path27) => {
+      const parent = visit3.itemAtPath(cst, path27.slice(0, -1));
+      const field = path27[path27.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path26, item, visitor) {
-      let ctrl = visitor(item, path26);
+    function _visit(path27, item, visitor) {
+      let ctrl = visitor(item, path27);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci2 = _visit(Object.freeze(path26.concat([[field, i]])), token.items[i], visitor);
+            const ci2 = _visit(Object.freeze(path27.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci2 === "number")
               i = ci2 - 1;
             else if (ci2 === BREAK)
@@ -90212,10 +90234,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path26);
+            ctrl = ctrl(item, path27);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path26) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path27) : ctrl;
     }
     __name(_visit, "_visit");
     exports2.visit = visit3;
@@ -91851,7 +91873,7 @@ var require_public_api = __commonJS({
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
     __name(parseAllDocuments, "parseAllDocuments");
-    function parseDocument3(source, options = {}) {
+    function parseDocument4(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser2.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -91870,7 +91892,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    __name(parseDocument3, "parseDocument");
+    __name(parseDocument4, "parseDocument");
     function parse8(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
@@ -91878,7 +91900,7 @@ var require_public_api = __commonJS({
       } else if (options === void 0 && reviver && typeof reviver === "object") {
         options = reviver;
       }
-      const doc = parseDocument3(src, options);
+      const doc = parseDocument4(src, options);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log2.warn(doc.options.logLevel, warning));
@@ -91916,7 +91938,7 @@ var require_public_api = __commonJS({
     __name(stringify4, "stringify");
     exports2.parse = parse8;
     exports2.parseAllDocuments = parseAllDocuments;
-    exports2.parseDocument = parseDocument3;
+    exports2.parseDocument = parseDocument4;
     exports2.stringify = stringify4;
   }
 });
@@ -92863,14 +92885,14 @@ var require_util = __commonJS({
         }
         const port = url2.port != null ? url2.port : url2.protocol === "https:" ? 443 : 80;
         let origin = url2.origin != null ? url2.origin : `${url2.protocol || ""}//${url2.hostname || ""}:${port}`;
-        let path26 = url2.path != null ? url2.path : `${url2.pathname || ""}${url2.search || ""}`;
+        let path27 = url2.path != null ? url2.path : `${url2.pathname || ""}${url2.search || ""}`;
         if (origin[origin.length - 1] === "/") {
           origin = origin.slice(0, origin.length - 1);
         }
-        if (path26 && path26[0] !== "/") {
-          path26 = `/${path26}`;
+        if (path27 && path27[0] !== "/") {
+          path27 = `/${path27}`;
         }
-        return new URL(`${origin}${path26}`);
+        return new URL(`${origin}${path27}`);
       }
       if (!isHttpOrHttpsPrefixed(url2.origin || url2.protocol)) {
         throw new InvalidArgumentError("Invalid URL protocol: the URL must start with `http:` or `https:`.");
@@ -93354,39 +93376,39 @@ var require_diagnostics = __commonJS({
       });
       diagnosticsChannel.channel("undici:client:sendHeaders").subscribe((evt) => {
         const {
-          request: { method, path: path26, origin }
+          request: { method, path: path27, origin }
         } = evt;
-        debuglog("sending request to %s %s/%s", method, origin, path26);
+        debuglog("sending request to %s %s/%s", method, origin, path27);
       });
       diagnosticsChannel.channel("undici:request:headers").subscribe((evt) => {
         const {
-          request: { method, path: path26, origin },
+          request: { method, path: path27, origin },
           response: { statusCode }
         } = evt;
         debuglog(
           "received response to %s %s/%s - HTTP %d",
           method,
           origin,
-          path26,
+          path27,
           statusCode
         );
       });
       diagnosticsChannel.channel("undici:request:trailers").subscribe((evt) => {
         const {
-          request: { method, path: path26, origin }
+          request: { method, path: path27, origin }
         } = evt;
-        debuglog("trailers received from %s %s/%s", method, origin, path26);
+        debuglog("trailers received from %s %s/%s", method, origin, path27);
       });
       diagnosticsChannel.channel("undici:request:error").subscribe((evt) => {
         const {
-          request: { method, path: path26, origin },
+          request: { method, path: path27, origin },
           error
         } = evt;
         debuglog(
           "request to %s %s/%s errored - %s",
           method,
           origin,
-          path26,
+          path27,
           error.message
         );
       });
@@ -93435,9 +93457,9 @@ var require_diagnostics = __commonJS({
         });
         diagnosticsChannel.channel("undici:client:sendHeaders").subscribe((evt) => {
           const {
-            request: { method, path: path26, origin }
+            request: { method, path: path27, origin }
           } = evt;
-          debuglog("sending request to %s %s/%s", method, origin, path26);
+          debuglog("sending request to %s %s/%s", method, origin, path27);
         });
       }
       diagnosticsChannel.channel("undici:websocket:open").subscribe((evt) => {
@@ -93503,7 +93525,7 @@ var require_request = __commonJS({
         __name(this, "Request");
       }
       constructor(origin, {
-        path: path26,
+        path: path27,
         method,
         body,
         headers,
@@ -93518,11 +93540,11 @@ var require_request = __commonJS({
         expectContinue,
         servername
       }, handler2) {
-        if (typeof path26 !== "string") {
+        if (typeof path27 !== "string") {
           throw new InvalidArgumentError("path must be a string");
-        } else if (path26[0] !== "/" && !(path26.startsWith("http://") || path26.startsWith("https://")) && method !== "CONNECT") {
+        } else if (path27[0] !== "/" && !(path27.startsWith("http://") || path27.startsWith("https://")) && method !== "CONNECT") {
           throw new InvalidArgumentError("path must be an absolute URL or start with a slash");
-        } else if (invalidPathRegex.test(path26)) {
+        } else if (invalidPathRegex.test(path27)) {
           throw new InvalidArgumentError("invalid request path");
         }
         if (typeof method !== "string") {
@@ -93588,7 +93610,7 @@ var require_request = __commonJS({
         this.completed = false;
         this.aborted = false;
         this.upgrade = upgrade || null;
-        this.path = query ? buildURL(path26, query) : path26;
+        this.path = query ? buildURL(path27, query) : path27;
         this.origin = origin;
         this.idempotent = idempotent == null ? method === "HEAD" || method === "GET" : idempotent;
         this.blocking = blocking == null ? false : blocking;
@@ -98430,7 +98452,7 @@ var require_client_h1 = __commonJS({
     }
     __name(shouldSendContentLength, "shouldSendContentLength");
     function writeH1(client, request) {
-      const { method, path: path26, host, upgrade, blocking, reset: reset2 } = request;
+      const { method, path: path27, host, upgrade, blocking, reset: reset2 } = request;
       let { body, headers, contentLength } = request;
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH" || method === "QUERY" || method === "PROPFIND" || method === "PROPPATCH";
       if (util.isFormDataLike(body)) {
@@ -98511,7 +98533,7 @@ var require_client_h1 = __commonJS({
       if (blocking) {
         socket[kBlocking] = true;
       }
-      let header = `${method} ${path26} HTTP/1.1\r
+      let header = `${method} ${path27} HTTP/1.1\r
 `;
       if (typeof host === "string") {
         header += `host: ${host}\r
@@ -99058,7 +99080,7 @@ var require_client_h2 = __commonJS({
     __name(shouldSendContentLength, "shouldSendContentLength");
     function writeH2(client, request) {
       const session = client[kHTTP2Session];
-      const { method, path: path26, host, upgrade, expectContinue, signal, headers: reqHeaders } = request;
+      const { method, path: path27, host, upgrade, expectContinue, signal, headers: reqHeaders } = request;
       let { body } = request;
       if (upgrade) {
         util.errorRequest(client, request, new Error("Upgrade not supported for H2"));
@@ -99155,7 +99177,7 @@ var require_client_h2 = __commonJS({
         });
         return true;
       }
-      headers[HTTP2_HEADER_PATH] = path26;
+      headers[HTTP2_HEADER_PATH] = path27;
       headers[HTTP2_HEADER_SCHEME] = "https";
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH";
       if (body && typeof body.read === "function") {
@@ -99522,9 +99544,9 @@ var require_redirect_handler = __commonJS({
           return this.handler.onHeaders(statusCode, headers, resume, statusText);
         }
         const { origin, pathname, search: search2 } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
-        const path26 = search2 ? `${pathname}${search2}` : pathname;
+        const path27 = search2 ? `${pathname}${search2}` : pathname;
         this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
-        this.opts.path = path26;
+        this.opts.path = path27;
         this.opts.origin = origin;
         this.opts.maxRedirections = 0;
         this.opts.query = null;
@@ -100807,10 +100829,10 @@ var require_proxy_agent = __commonJS({
         };
         const {
           origin,
-          path: path26 = "/",
+          path: path27 = "/",
           headers = {}
         } = opts;
-        opts.path = origin + path26;
+        opts.path = origin + path27;
         if (!("host" in headers) && !("Host" in headers)) {
           const { host } = new URL3(origin);
           headers.host = host;
@@ -102849,21 +102871,21 @@ var require_mock_utils = __commonJS({
       return true;
     }
     __name(matchHeaders, "matchHeaders");
-    function safeUrl(path26) {
-      if (typeof path26 !== "string") {
-        return path26;
+    function safeUrl(path27) {
+      if (typeof path27 !== "string") {
+        return path27;
       }
-      const pathSegments = path26.split("?");
+      const pathSegments = path27.split("?");
       if (pathSegments.length !== 2) {
-        return path26;
+        return path27;
       }
       const qp = new URLSearchParams(pathSegments.pop());
       qp.sort();
       return [...pathSegments, qp.toString()].join("?");
     }
     __name(safeUrl, "safeUrl");
-    function matchKey(mockDispatch2, { path: path26, method, body, headers }) {
-      const pathMatch = matchValue(mockDispatch2.path, path26);
+    function matchKey(mockDispatch2, { path: path27, method, body, headers }) {
+      const pathMatch = matchValue(mockDispatch2.path, path27);
       const methodMatch = matchValue(mockDispatch2.method, method);
       const bodyMatch = typeof mockDispatch2.body !== "undefined" ? matchValue(mockDispatch2.body, body) : true;
       const headersMatch = matchHeaders(mockDispatch2, headers);
@@ -102887,7 +102909,7 @@ var require_mock_utils = __commonJS({
     function getMockDispatch(mockDispatches, key) {
       const basePath = key.query ? buildURL(key.path, key.query) : key.path;
       const resolvedPath = typeof basePath === "string" ? safeUrl(basePath) : basePath;
-      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path26 }) => matchValue(safeUrl(path26), resolvedPath));
+      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path27 }) => matchValue(safeUrl(path27), resolvedPath));
       if (matchedMockDispatches.length === 0) {
         throw new MockNotMatchedError(`Mock dispatch not matched for path '${resolvedPath}'`);
       }
@@ -102928,9 +102950,9 @@ var require_mock_utils = __commonJS({
     }
     __name(deleteMockDispatch, "deleteMockDispatch");
     function buildKey(opts) {
-      const { path: path26, method, body, headers, query } = opts;
+      const { path: path27, method, body, headers, query } = opts;
       return {
-        path: path26,
+        path: path27,
         method,
         body,
         headers,
@@ -103421,10 +103443,10 @@ var require_pending_interceptors_formatter = __commonJS({
       }
       format(pendingInterceptors) {
         const withPrettyHeaders = pendingInterceptors.map(
-          ({ method, path: path26, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
+          ({ method, path: path27, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
             Method: method,
             Origin: origin,
-            Path: path26,
+            Path: path27,
             "Status code": statusCode,
             Persistent: persist ? PERSISTENT : NOT_PERSISTENT,
             Invocations: timesInvoked,
@@ -108400,9 +108422,9 @@ var require_util6 = __commonJS({
       }
     }
     __name(validateCookieValue, "validateCookieValue");
-    function validateCookiePath(path26) {
-      for (let i = 0; i < path26.length; ++i) {
-        const code4 = path26.charCodeAt(i);
+    function validateCookiePath(path27) {
+      for (let i = 0; i < path27.length; ++i) {
+        const code4 = path27.charCodeAt(i);
         if (code4 < 32 || // exclude CTLs (0-31)
         code4 > 126 || // exclude DEL and non-ascii
         code4 === 59) {
@@ -111398,11 +111420,11 @@ var require_undici = __commonJS({
           if (typeof opts.path !== "string") {
             throw new InvalidArgumentError("invalid opts.path");
           }
-          let path26 = opts.path;
+          let path27 = opts.path;
           if (!opts.path.startsWith("/")) {
-            path26 = `/${path26}`;
+            path27 = `/${path27}`;
           }
-          url2 = new URL(util.parseOrigin(url2).origin + path26);
+          url2 = new URL(util.parseOrigin(url2).origin + path27);
         } else {
           if (!opts) {
             opts = typeof url2 === "object" ? url2 : {};
@@ -111488,7 +111510,7 @@ var require_extend = __commonJS({
       }
       return toStr.call(arr) === "[object Array]";
     }, "isArray");
-    var isPlainObject2 = /* @__PURE__ */ __name(function isPlainObject3(obj) {
+    var isPlainObject3 = /* @__PURE__ */ __name(function isPlainObject4(obj) {
       if (!obj || toStr.call(obj) !== "[object Object]") {
         return false;
       }
@@ -111545,12 +111567,12 @@ var require_extend = __commonJS({
             src = getProperty(target, name2);
             copy = getProperty(options, name2);
             if (target !== copy) {
-              if (deep && copy && (isPlainObject2(copy) || (copyIsArray = isArray4(copy)))) {
+              if (deep && copy && (isPlainObject3(copy) || (copyIsArray = isArray4(copy)))) {
                 if (copyIsArray) {
                   copyIsArray = false;
                   clone = src && isArray4(src) ? src : [];
                 } else {
-                  clone = src && isPlainObject2(src) ? src : {};
+                  clone = src && isPlainObject3(src) ? src : {};
                 }
                 setProperty(target, { name: name2, newValue: extend3(deep, clone, copy) });
               } else if (typeof copy !== "undefined") {
@@ -121412,7 +121434,7 @@ var require_ini = __commonJS({
 var require_resolve_from = __commonJS({
   "../../node_modules/resolve-from/index.js"(exports2, module2) {
     "use strict";
-    var path26 = require("path");
+    var path27 = require("path");
     var Module = require("module");
     var fs11 = require("fs");
     var resolveFrom2 = /* @__PURE__ */ __name((fromDirectory, moduleId, silent) => {
@@ -121426,14 +121448,14 @@ var require_resolve_from = __commonJS({
         fromDirectory = fs11.realpathSync(fromDirectory);
       } catch (error) {
         if (error.code === "ENOENT") {
-          fromDirectory = path26.resolve(fromDirectory);
+          fromDirectory = path27.resolve(fromDirectory);
         } else if (silent) {
           return;
         } else {
           throw error;
         }
       }
-      const fromFile = path26.join(fromDirectory, "noop.js");
+      const fromFile = path27.join(fromDirectory, "noop.js");
       const resolveFileName = /* @__PURE__ */ __name(() => Module._resolveFilename(moduleId, {
         id: fromFile,
         filename: fromFile,
@@ -121705,8 +121727,8 @@ var require_utils2 = __commonJS({
       }
       return output;
     };
-    exports2.basename = (path26, { windows: windows2 } = {}) => {
-      const segs = path26.split(windows2 ? /[\\/]/ : "/");
+    exports2.basename = (path27, { windows: windows2 } = {}) => {
+      const segs = path27.split(windows2 ? /[\\/]/ : "/");
       const last = segs[segs.length - 1];
       if (last === "") {
         return segs[segs.length - 2];
@@ -131054,12 +131076,12 @@ var require_parent_module = __commonJS({
 var require_clear_module = __commonJS({
   "../../node_modules/clear-module/index.js"(exports2, module2) {
     "use strict";
-    var path26 = require("path");
+    var path27 = require("path");
     var resolveFrom2 = require_resolve_from();
     var parentModule = require_parent_module();
     var resolve3 = /* @__PURE__ */ __name((moduleId) => {
       try {
-        return resolveFrom2(path26.dirname(parentModule(__filename)), moduleId);
+        return resolveFrom2(path27.dirname(parentModule(__filename)), moduleId);
       } catch (_2) {
       }
     }, "resolve");
@@ -131088,7 +131110,7 @@ var require_clear_module = __commonJS({
       }
     }, "clear");
     clear.all = () => {
-      const directory = path26.dirname(parentModule(__filename));
+      const directory = path27.dirname(parentModule(__filename));
       for (const moduleId of Object.keys(require.cache)) {
         delete require.cache[resolveFrom2(directory, moduleId)];
       }
@@ -131114,7 +131136,7 @@ var require_clear_module = __commonJS({
 var require_resolve_from2 = __commonJS({
   "../../node_modules/import-fresh/node_modules/resolve-from/index.js"(exports2, module2) {
     "use strict";
-    var path26 = require("path");
+    var path27 = require("path");
     var Module = require("module");
     var fs11 = require("fs");
     var resolveFrom2 = /* @__PURE__ */ __name((fromDir, moduleId, silent) => {
@@ -131128,14 +131150,14 @@ var require_resolve_from2 = __commonJS({
         fromDir = fs11.realpathSync(fromDir);
       } catch (err) {
         if (err.code === "ENOENT") {
-          fromDir = path26.resolve(fromDir);
+          fromDir = path27.resolve(fromDir);
         } else if (silent) {
           return null;
         } else {
           throw err;
         }
       }
-      const fromFile = path26.join(fromDir, "noop.js");
+      const fromFile = path27.join(fromDir, "noop.js");
       const resolveFileName = /* @__PURE__ */ __name(() => Module._resolveFilename(moduleId, {
         id: fromFile,
         filename: fromFile,
@@ -131191,7 +131213,7 @@ var require_parent_module2 = __commonJS({
 var require_import_fresh = __commonJS({
   "../../node_modules/import-fresh/index.js"(exports2, module2) {
     "use strict";
-    var path26 = require("path");
+    var path27 = require("path");
     var resolveFrom2 = require_resolve_from2();
     var parentModule = require_parent_module2();
     module2.exports = (moduleId) => {
@@ -131199,7 +131221,7 @@ var require_import_fresh = __commonJS({
         throw new TypeError("Expected a string");
       }
       const parentPath = parentModule(__filename);
-      const cwd = parentPath ? path26.dirname(parentPath) : __dirname;
+      const cwd = parentPath ? path27.dirname(parentPath) : __dirname;
       const filePath = resolveFrom2(cwd, moduleId);
       const oldModule = require.cache[filePath];
       if (oldModule && oldModule.parent) {
@@ -131218,7 +131240,7 @@ var require_import_fresh = __commonJS({
 });
 
 // src/docs-ci-v2.ts
-var import_path13 = __toESM(require("path"));
+var import_path14 = __toESM(require("path"));
 var import_fs5 = __toESM(require("fs"));
 
 // ../../node_modules/glob/dist/esm/index.min.js
@@ -134811,6 +134833,187 @@ var SET_CHINESE_PUNCTUATION = new Set("\uFF0C\u3002\uFF01\uFF1F\uFF1B\uFF1A\u201
 var SET_ALL_CHINESE_PUNCTUATION = new Set(`\u201C\u201D\u2018\u2019\u3002\uFF0C\u3001\uFF1B\uFF1A\uFF1F\uFF01\uFF08\uFF09\u3010\u3011\u300A\u300B\u3008\u3009\u300C\u300D\u300E\u300F\u3016\u3017\u3014\u3015\xB7\u2014\u2026\uFF5E`);
 var SET_ENGLISH_PUNCTUATION = new Set(`.?!,;:"'()`);
 var SET_ALL_ENGLISH_PUNCTUATION = new Set(`!"#$%&'()*+,-./:;<=>?@[]^_\`{|}~`);
+
+// ../shared/src/config/normalize.ts
+var CHECKER_KEYS = [
+  "markdownlint",
+  "tag-closed-check",
+  "link-validity-check",
+  "resource-existence-check",
+  "toc-check",
+  "frontmatter-check",
+  "codespell-check",
+  "file-naming-check",
+  "file-naming-consistency-check"
+];
+function isSingleRepoCiConfig(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return false;
+  }
+  const config2 = raw;
+  if (config2.repo && typeof config2.repo === "object") {
+    return false;
+  }
+  if (typeof config2.owner_repo === "string" || typeof config2.doc_path === "string" || typeof config2.extend_config_url === "string") {
+    return true;
+  }
+  return CHECKER_KEYS.some((key) => config2[key] && typeof config2[key] === "object");
+}
+__name(isSingleRepoCiConfig, "isSingleRepoCiConfig");
+function getSection(config2, key) {
+  const section = config2[key];
+  return section && typeof section === "object" && !Array.isArray(section) ? section : {};
+}
+__name(getSection, "getSection");
+function normalizeCiConfig(raw) {
+  if (!isSingleRepoCiConfig(raw)) {
+    return raw || null;
+  }
+  const repoConfig = { ci: [] };
+  const docPath = raw.doc_path;
+  repoConfig.docPath = typeof docPath === "string" && docPath.trim() ? docPath.trim() : ".*";
+  const markdownlint = getSection(raw, "markdownlint");
+  if (markdownlint.enable === true) {
+    repoConfig.ci.push("markdownlint");
+  }
+  if (typeof markdownlint.remote_config_url === "string" && markdownlint.remote_config_url.trim()) {
+    repoConfig.markdownlintRemoteConfigUrl = markdownlint.remote_config_url.trim();
+  }
+  if (markdownlint.config && typeof markdownlint.config === "object" && Object.keys(markdownlint.config).length > 0) {
+    repoConfig.markdownlintConfig = markdownlint.config;
+  }
+  const tagClosedCheck = getSection(raw, "tag-closed-check");
+  if (tagClosedCheck.enable === true) {
+    repoConfig.ci.push("tag-closed-check");
+  }
+  const frontmatterCheck = getSection(raw, "frontmatter-check");
+  if (frontmatterCheck.enable === true) {
+    repoConfig.ci.push("frontmatter-check");
+  }
+  const linkValidityCheck = getSection(raw, "link-validity-check");
+  if (linkValidityCheck.enable === true) {
+    repoConfig.ci.push("link-validity-check");
+  }
+  if (typeof linkValidityCheck.remote_whitelist_url === "string" && linkValidityCheck.remote_whitelist_url.trim()) {
+    repoConfig.linkValidityCheckRemoteWhitelistUrl = linkValidityCheck.remote_whitelist_url.trim();
+  }
+  if (Array.isArray(linkValidityCheck.local_whitelist)) {
+    repoConfig.linkValidityCheckLocalWhiteList = linkValidityCheck.local_whitelist.map((item) => String(item));
+  }
+  if (typeof linkValidityCheck.disable_external_url === "boolean") {
+    repoConfig.linkValidityCheckDisableExternalUrl = linkValidityCheck.disable_external_url;
+  }
+  if (typeof linkValidityCheck.disable_internal_url === "boolean") {
+    repoConfig.linkValidityCheckDisableInternalUrl = linkValidityCheck.disable_internal_url;
+  }
+  if (typeof linkValidityCheck.disable_anchor === "boolean") {
+    repoConfig.linkValidityCheckDisableAnchor = linkValidityCheck.disable_anchor;
+  }
+  if (typeof linkValidityCheck.disable_only_404_status === "boolean") {
+    repoConfig.linkValidityCheckDisableOnly404Status = linkValidityCheck.disable_only_404_status;
+  }
+  const resourceExistenceCheck = getSection(raw, "resource-existence-check");
+  if (resourceExistenceCheck.enable === true) {
+    repoConfig.ci.push("resource-existence-check");
+  }
+  if (typeof resourceExistenceCheck.remote_whitelist_url === "string" && resourceExistenceCheck.remote_whitelist_url.trim()) {
+    repoConfig.resourceExistenceCheckRemoteWhitelistUrl = resourceExistenceCheck.remote_whitelist_url.trim();
+  }
+  if (Array.isArray(resourceExistenceCheck.local_whitelist)) {
+    repoConfig.resourceExistenceCheckLocalWhiteList = resourceExistenceCheck.local_whitelist.map((item) => String(item));
+  }
+  if (typeof resourceExistenceCheck.disable_external_url === "boolean") {
+    repoConfig.resourceExistenceCheckDisableExternalUrl = resourceExistenceCheck.disable_external_url;
+  }
+  if (typeof resourceExistenceCheck.disable_internal_url === "boolean") {
+    repoConfig.resourceExistenceCheckDisableInternalUrl = resourceExistenceCheck.disable_internal_url;
+  }
+  if (typeof resourceExistenceCheck.disable_only_404_status === "boolean") {
+    repoConfig.resourceExistenceCheckDisableOnly404Status = resourceExistenceCheck.disable_only_404_status;
+  }
+  if (typeof resourceExistenceCheck.in_same_level === "boolean") {
+    repoConfig.resourceExistenceCheckInSameLevel = resourceExistenceCheck.in_same_level;
+  }
+  const tocCheck = getSection(raw, "toc-check");
+  if (tocCheck.enable === true) {
+    repoConfig.ci.push("toc-check");
+  }
+  if (typeof tocCheck.disable_md_in_toc === "boolean") {
+    repoConfig.tocCheckDisableMdInToc = tocCheck.disable_md_in_toc;
+  }
+  const codespellCheck = getSection(raw, "codespell-check");
+  if (codespellCheck.enable === true) {
+    repoConfig.ci.push("codespell-check");
+  }
+  if (typeof codespellCheck.remote_whitelist_url === "string" && codespellCheck.remote_whitelist_url.trim()) {
+    repoConfig.codespellCheckRemoteWhitelistUrl = codespellCheck.remote_whitelist_url.trim();
+  }
+  if (Array.isArray(codespellCheck.local_whitelist)) {
+    repoConfig.codespellCheckLocalWhiteList = codespellCheck.local_whitelist.map((item) => String(item));
+  }
+  const fileNamingCheck = getSection(raw, "file-naming-check");
+  if (fileNamingCheck.enable === true) {
+    repoConfig.ci.push("file-naming-check");
+  }
+  const fileNamingConsistencyCheck = getSection(raw, "file-naming-consistency-check");
+  if (fileNamingConsistencyCheck.enable === true) {
+    repoConfig.ci.push("file-naming-consistency-check");
+  }
+  const ownerRepo = typeof raw.owner_repo === "string" && raw.owner_repo.trim() ? raw.owner_repo.trim() : "all";
+  return {
+    name: typeof raw.name === "string" ? raw.name : "",
+    repo: { [ownerRepo]: repoConfig }
+  };
+}
+__name(normalizeCiConfig, "normalizeCiConfig");
+function isPlainObject(value2) {
+  return !!value2 && typeof value2 === "object" && !Array.isArray(value2);
+}
+__name(isPlainObject, "isPlainObject");
+function mergeCheckerSection(base, current2) {
+  if (!isPlainObject(current2)) {
+    return isPlainObject(base) ? { ...base } : void 0;
+  }
+  if (!isPlainObject(base)) {
+    return { ...current2 };
+  }
+  const merged = { ...base, ...current2 };
+  if (isPlainObject(base.config) || isPlainObject(current2.config)) {
+    merged.config = {
+      ...isPlainObject(base.config) ? base.config : {},
+      ...isPlainObject(current2.config) ? current2.config : {}
+    };
+  }
+  if (Array.isArray(base.local_whitelist) || Array.isArray(current2.local_whitelist)) {
+    const list4 = [
+      ...Array.isArray(base.local_whitelist) ? base.local_whitelist : [],
+      ...Array.isArray(current2.local_whitelist) ? current2.local_whitelist : []
+    ].map((item) => String(item));
+    merged.local_whitelist = [...new Set(list4)];
+  }
+  return merged;
+}
+__name(mergeCheckerSection, "mergeCheckerSection");
+function mergeSingleRepoConfig(base, current2) {
+  const baseConfig = isPlainObject(base) ? base : {};
+  const currentConfig = isPlainObject(current2) ? current2 : {};
+  const merged = {};
+  for (const key of ["name", "owner_repo", "doc_path"]) {
+    const currentValue = currentConfig[key];
+    const value2 = currentValue !== void 0 && currentValue !== null && currentValue !== "" ? currentValue : baseConfig[key];
+    if (value2 !== void 0 && value2 !== null && value2 !== "") {
+      merged[key] = value2;
+    }
+  }
+  for (const key of CHECKER_KEYS) {
+    const section = mergeCheckerSection(baseConfig[key], currentConfig[key]);
+    if (section !== void 0) {
+      merged[key] = section;
+    }
+  }
+  return merged;
+}
+__name(mergeSingleRepoConfig, "mergeSingleRepoConfig");
 
 // ../shared/src/config/index.ts
 function getExtentableConfig(extendableConfigs, extendConfig) {
@@ -140518,8 +140721,8 @@ async function existsAsync(targetPath) {
   }
 }
 __name(existsAsync, "existsAsync");
-function readFileByAutoDecode(path26) {
-  const buf = import_fs2.default.readFileSync(path26);
+function readFileByAutoDecode(path27) {
+  const buf = import_fs2.default.readFileSync(path27);
   try {
     const result = import_jschardet.default.detect(buf);
     const encoding = result?.encoding ?? "utf-8";
@@ -140824,7 +141027,9 @@ function parseNamedArgs() {
 __name(parseNamedArgs, "parseNamedArgs");
 
 // ../checkers/src/config/remote-config.ts
+var import_path3 = __toESM(require("path"));
 var import_promises3 = require("fs/promises");
+var import_yaml2 = __toESM(require_dist());
 
 // ../checkers/src/config/markdownlint.ts
 var MD_DESC = {
@@ -140940,190 +141145,144 @@ var DEFAULT_WHITELIST_URLS = [
 
 // ../checkers/src/config/remote-config.ts
 var CACHE_TIME = 60 * 60 * 1e3;
-var getRemoteCiConfig = /* @__PURE__ */ (() => {
+function parseConfigText(text6, url2) {
+  if (/\.ya?ml(\?|#|$)/i.test(url2)) {
+    return (0, import_yaml2.parse)(text6);
+  }
+  try {
+    return JSON.parse(text6);
+  } catch {
+    return (0, import_yaml2.parse)(text6);
+  }
+}
+__name(parseConfigText, "parseConfigText");
+function parseListText(text6, url2) {
+  if (/\.ya?ml(\?|#|$)/i.test(url2)) {
+    const parsed = (0, import_yaml2.parse)(text6);
+    if (Array.isArray(parsed)) {
+      return parsed.map((item) => String(item).trim());
+    }
+    return [];
+  }
+  if (/\.json(\?|#|$)/i.test(url2)) {
+    return JSON.parse(text6);
+  }
+  return text6.split("\n").filter((item) => item.trim());
+}
+__name(parseListText, "parseListText");
+function createConfigFetcher(options) {
+  const { parse: parse8, fallback, errorMessage, isValid = /* @__PURE__ */ __name((value2) => value2 !== null && value2 !== void 0, "isValid") } = options;
+  const resolveFallback = /* @__PURE__ */ __name(() => typeof fallback === "function" ? fallback() : fallback, "resolveFallback");
   let config2;
-  let lastUrl;
-  let lastRequest;
+  let lastUrl = "";
   let lastTime = 0;
+  let lastRequest;
   return async (url2, proxy, signal, noCache = false) => {
-    if (config2 && !noCache && Date.now() - lastTime < CACHE_TIME && lastUrl === url2) {
+    if (lastUrl === url2 && !noCache && Date.now() - lastTime < CACHE_TIME && isValid(config2)) {
       return config2;
     }
     try {
       if (!url2?.trim()) {
-        return null;
+        return resolveFallback();
       }
       if (!url2.startsWith("http")) {
-        config2 = JSON.parse(await (0, import_promises3.readFile)(url2, "utf-8"));
+        config2 = parse8(await (0, import_promises3.readFile)(url2, "utf-8"), url2);
         lastTime = Date.now();
         lastUrl = url2;
         return config2;
       }
-      const req = lastRequest ? lastRequest : createRequest(url2, "get", {
-        proxy,
-        signal
-      });
+      const req = lastRequest ? lastRequest : createRequest(url2, "get", { proxy, signal });
       lastRequest = req;
       const res = await req;
       if (res.ok) {
         const clonedRes = res.clone();
-        config2 = await clonedRes.json();
+        config2 = parse8(await clonedRes.text(), url2);
         lastTime = Date.now();
         lastUrl = url2;
         return config2;
       }
-      return config2;
+      return isValid(config2) ? config2 : resolveFallback();
     } catch (err) {
-      console.log(`[error]\uFF1A\u83B7\u53D6\u8FDC\u7A0B\u68C0\u67E5\u914D\u7F6E\u5931\u8D25\uFF01\u9519\u8BEF\u539F\u56E0\uFF1A${err?.message}`);
-      return config2;
+      console.log(`[error]\uFF1A${errorMessage}\uFF01\u9519\u8BEF\u539F\u56E0\uFF1A${err?.message}`);
+      return isValid(config2) ? config2 : resolveFallback();
     } finally {
       lastRequest = void 0;
     }
   };
-})();
-var getMarkdownlintConfig = /* @__PURE__ */ (() => {
-  let config2;
-  let lastUrl;
-  let lastRequest;
-  let lastTime = 0;
-  return async (url2, proxy, signal, noCache = false) => {
-    if (config2 && !noCache && Date.now() - lastTime < CACHE_TIME && lastUrl === url2) {
-      return config2;
+}
+__name(createConfigFetcher, "createConfigFetcher");
+var getRawCiConfig = createConfigFetcher({
+  parse: parseConfigText,
+  fallback: null,
+  errorMessage: "\u83B7\u53D6\u8FDC\u7A0B\u68C0\u67E5\u914D\u7F6E\u5931\u8D25"
+});
+var rawConfigCache = /* @__PURE__ */ new Map();
+async function getRawCiConfigCached(url2, proxy, signal, noCache) {
+  if (!noCache) {
+    const hit = rawConfigCache.get(url2);
+    if (hit && Date.now() - hit.time < CACHE_TIME) {
+      return hit.value;
     }
-    try {
-      if (!url2?.trim()) {
-        return DEFAULT_MD_CONFIG;
-      }
-      if (!url2.startsWith("http")) {
-        config2 = JSON.parse(await (0, import_promises3.readFile)(url2, "utf-8"));
-        lastTime = Date.now();
-        lastUrl = url2;
-        return config2;
-      }
-      const req = lastRequest ? lastRequest : createRequest(url2, "get", {
-        proxy,
-        signal
-      });
-      lastRequest = req;
-      const res = await req;
-      if (res.ok) {
-        const clonedRes = res.clone();
-        config2 = await clonedRes.json();
-        lastTime = Date.now();
-        lastUrl = url2;
-        return config2;
-      }
-      return config2 || DEFAULT_MD_CONFIG;
-    } catch (err) {
-      console.log(`[error]\uFF1A\u83B7\u53D6 markdownlint \u914D\u7F6E\u5931\u8D25\uFF01\u9519\u8BEF\u539F\u56E0\uFF1A${err?.message}`);
-      return config2 || DEFAULT_MD_CONFIG;
-    } finally {
-      lastRequest = void 0;
-    }
-  };
-})();
-var getCodespellConfig = /* @__PURE__ */ (() => {
-  let config2;
-  let lastUrl;
-  let lastRequest;
-  let lastTime = 0;
-  return async (url2, proxy, signal, noCache = false) => {
-    if (Array.isArray(config2) && !noCache && Date.now() - lastTime < CACHE_TIME && lastUrl === url2) {
-      return config2;
-    }
-    try {
-      if (!url2?.trim()) {
-        return [];
-      }
-      if (!url2.startsWith("http")) {
-        const content3 = await (0, import_promises3.readFile)(url2, "utf-8");
-        if (url2.endsWith(".json")) {
-          config2 = JSON.parse(content3);
-        } else {
-          config2 = content3.split("\n").filter((item) => item.trim());
-        }
-        lastTime = Date.now();
-        lastUrl = url2;
-        return config2;
-      }
-      const req = lastRequest ? lastRequest : createRequest(url2, "get", {
-        proxy,
-        signal
-      });
-      lastRequest = req;
-      const res = await req;
-      if (res.ok) {
-        const clonedRes = res.clone();
-        if (url2.endsWith(".json")) {
-          config2 = await clonedRes.json();
-        } else {
-          const text6 = await clonedRes.text();
-          config2 = text6.split("\n").filter((item) => item.trim());
-        }
-        lastTime = Date.now();
-        lastUrl = url2;
-        return config2;
-      }
-      return Array.isArray(config2) ? config2 : [];
-    } catch (err) {
-      console.log(`[error]\uFF1A\u83B7\u53D6 codespell \u914D\u7F6E\u5931\u8D25\uFF01\u9519\u8BEF\u539F\u56E0\uFF1A${err?.message}`);
-      return Array.isArray(config2) ? config2 : [];
-    } finally {
-      lastRequest = void 0;
-    }
-  };
-})();
-var getWhitelistUrlsConfig = /* @__PURE__ */ (() => {
-  let config2;
-  let lastUrl;
-  let lastRequest;
-  let lastTime = 0;
-  return async (url2, proxy, signal, noCache = false) => {
-    if (Array.isArray(config2) && !noCache && Date.now() - lastTime < CACHE_TIME && lastUrl === url2) {
-      return config2;
-    }
-    try {
-      if (!url2?.trim()) {
-        return DEFAULT_WHITELIST_URLS;
-      }
-      if (!url2.startsWith("http")) {
-        const content3 = await (0, import_promises3.readFile)(url2, "utf-8");
-        if (url2.endsWith(".json")) {
-          config2 = JSON.parse(content3);
-        } else {
-          config2 = content3.split("\n").filter((item) => item.trim());
-        }
-        lastTime = Date.now();
-        lastUrl = url2;
-        return config2;
-      }
-      const req = lastRequest ? lastRequest : createRequest(url2, "get", {
-        proxy,
-        signal
-      });
-      lastRequest = req;
-      const res = await req;
-      if (res.ok) {
-        const clonedRes = res.clone();
-        if (url2.endsWith(".json")) {
-          config2 = await clonedRes.json();
-        } else {
-          const text6 = await clonedRes.text();
-          config2 = text6.split("\n").filter((item) => item.trim());
-        }
-        lastTime = Date.now();
-        lastUrl = url2;
-        return config2;
-      }
-      return Array.isArray(config2) ? config2 : DEFAULT_WHITELIST_URLS;
-    } catch (err) {
-      console.log(`[error]\uFF1A\u83B7\u53D6\u5730\u5740\u94FE\u63A5\u767D\u540D\u5355\u914D\u7F6E\u5931\u8D25\uFF01\u9519\u8BEF\u539F\u56E0\uFF1A${err?.message}`);
-      return Array.isArray(config2) ? config2 : DEFAULT_WHITELIST_URLS;
-    } finally {
-      lastRequest = void 0;
-    }
-  };
-})();
+  }
+  const value2 = await getRawCiConfig(url2, proxy, signal, noCache);
+  if (value2 !== null && value2 !== void 0) {
+    rawConfigCache.set(url2, { value: value2, time: Date.now() });
+  }
+  return value2;
+}
+__name(getRawCiConfigCached, "getRawCiConfigCached");
+function resolveConfigRef(ref2, baseUrl) {
+  if (/^https?:\/\//i.test(ref2)) {
+    return ref2;
+  }
+  if (/^https?:\/\//i.test(baseUrl)) {
+    return new URL(ref2, baseUrl).toString();
+  }
+  return import_path3.default.resolve(import_path3.default.dirname(baseUrl), ref2);
+}
+__name(resolveConfigRef, "resolveConfigRef");
+async function loadSingleRepoConfig(url2, proxy, signal, noCache) {
+  const rawConfig = await getRawCiConfigCached(url2, proxy, signal, noCache);
+  if (!rawConfig || typeof rawConfig !== "object") {
+    return rawConfig;
+  }
+  const ref2 = typeof rawConfig.extend_config_url === "string" ? rawConfig.extend_config_url.trim() : "";
+  if (!ref2) {
+    return rawConfig;
+  }
+  const baseUrl = resolveConfigRef(ref2, url2);
+  const baseConfig = await getRawCiConfigCached(baseUrl, proxy, signal, noCache);
+  if (!baseConfig || typeof baseConfig !== "object") {
+    console.error(`[warn]: \u57FA\u7840\u914D\u7F6E\u52A0\u8F7D\u5931\u8D25\uFF0C\u5FFD\u7565\u7EE7\u627F\uFF1A${baseUrl}`);
+    return rawConfig;
+  }
+  if (typeof baseConfig.extend_config_url === "string" && baseConfig.extend_config_url.trim()) {
+    console.error(`[warn]: \u57FA\u7840\u914D\u7F6E\u4E0D\u652F\u6301\u7EE7\u7EED\u7EE7\u627F\uFF0C\u5DF2\u5FFD\u7565\uFF1A${baseConfig.extend_config_url.trim()}`);
+  }
+  return mergeSingleRepoConfig(baseConfig, rawConfig);
+}
+__name(loadSingleRepoConfig, "loadSingleRepoConfig");
+var getRemoteCiConfig = /* @__PURE__ */ __name(async (url2, proxy, signal, noCache) => {
+  const rawConfig = await loadSingleRepoConfig(url2, proxy, signal, noCache);
+  return normalizeCiConfig(rawConfig);
+}, "getRemoteCiConfig");
+var getMarkdownlintConfig = createConfigFetcher({
+  parse: parseConfigText,
+  fallback: /* @__PURE__ */ __name(() => DEFAULT_MD_CONFIG, "fallback"),
+  errorMessage: "\u83B7\u53D6 markdownlint \u914D\u7F6E\u5931\u8D25"
+});
+var getCodespellConfig = createConfigFetcher({
+  parse: parseListText,
+  fallback: /* @__PURE__ */ __name(() => [], "fallback"),
+  errorMessage: "\u83B7\u53D6 codespell \u914D\u7F6E\u5931\u8D25",
+  isValid: Array.isArray
+});
+var getWhitelistUrlsConfig = createConfigFetcher({
+  parse: parseListText,
+  fallback: /* @__PURE__ */ __name(() => DEFAULT_WHITELIST_URLS, "fallback"),
+  errorMessage: "\u83B7\u53D6\u5730\u5740\u94FE\u63A5\u767D\u540D\u5355\u914D\u7F6E\u5931\u8D25",
+  isValid: Array.isArray
+});
 
 // ../checkers/src/config/whitelist-names.ts
 var DEFAULT_WHITELIST_NAMES = [
@@ -141152,14 +141311,14 @@ function ok() {
 __name(ok, "ok");
 
 // ../../node_modules/is-plain-obj/index.js
-function isPlainObject(value2) {
+function isPlainObject2(value2) {
   if (typeof value2 !== "object" || value2 === null) {
     return false;
   }
   const prototype = Object.getPrototypeOf(value2);
   return (prototype === null || prototype === Object.prototype || Object.getPrototypeOf(prototype) === null) && !(Symbol.toStringTag in value2) && !(Symbol.iterator in value2);
 }
-__name(isPlainObject, "isPlainObject");
+__name(isPlainObject2, "isPlainObject");
 
 // ../../node_modules/trough/lib/index.js
 function trough() {
@@ -141615,13 +141774,13 @@ var VFile = class {
    * @returns {undefined}
    *   Nothing.
    */
-  set path(path26) {
-    if (isUrl(path26)) {
-      path26 = (0, import_node_url3.fileURLToPath)(path26);
+  set path(path27) {
+    if (isUrl(path27)) {
+      path27 = (0, import_node_url3.fileURLToPath)(path27);
     }
-    assertNonEmpty(path26, "path");
-    if (this.path !== path26) {
-      this.history.push(path26);
+    assertNonEmpty(path27, "path");
+    if (this.path !== path27) {
+      this.history.push(path27);
     }
   }
   /**
@@ -141890,8 +142049,8 @@ function assertNonEmpty(part, name2) {
   }
 }
 __name(assertNonEmpty, "assertNonEmpty");
-function assertPath(path26, name2) {
-  if (!path26) {
+function assertPath(path27, name2) {
+  if (!path27) {
     throw new Error("Setting `" + name2 + "` requires `path` to be set too");
   }
 }
@@ -142525,7 +142684,7 @@ var Processor = class _Processor extends CallableInstance {
       } else if (parameters2.length > 0) {
         let [primary, ...rest] = parameters2;
         const currentPrimary = attachers[entryIndex][1];
-        if (isPlainObject(currentPrimary) && isPlainObject(primary)) {
+        if (isPlainObject2(currentPrimary) && isPlainObject2(primary)) {
           primary = (0, import_extend.default)(true, currentPrimary, primary);
         }
         attachers[entryIndex] = [plugin, primary, ...rest];
@@ -142556,7 +142715,7 @@ function assertUnfrozen(name2, frozen) {
 }
 __name(assertUnfrozen, "assertUnfrozen");
 function assertNode(node2) {
-  if (!isPlainObject(node2) || typeof node2.type !== "string") {
+  if (!isPlainObject2(node2) || typeof node2.type !== "string") {
     throw new TypeError("Expected node, got `" + node2 + "`");
   }
 }
@@ -143973,7 +144132,7 @@ function transformGfmAutolinkLiterals(tree) {
   );
 }
 __name(transformGfmAutolinkLiterals, "transformGfmAutolinkLiterals");
-function findUrl(_2, protocol, domain2, path26, match3) {
+function findUrl(_2, protocol, domain2, path27, match3) {
   let prefix = "";
   if (!previous2(match3)) {
     return false;
@@ -143986,7 +144145,7 @@ function findUrl(_2, protocol, domain2, path26, match3) {
   if (!isCorrectDomain(domain2)) {
     return false;
   }
-  const parts = splitUrl(domain2 + path26);
+  const parts = splitUrl(domain2 + path27);
   if (!parts[0]) return false;
   const result = {
     type: "link",
@@ -147934,7 +148093,7 @@ var domain = {
   tokenize: tokenizeDomain,
   partial: true
 };
-var path3 = {
+var path4 = {
   tokenize: tokenizePath,
   partial: true
 };
@@ -148047,7 +148206,7 @@ function tokenizeWwwAutolink(effects, ok3, nok) {
     }
     effects.enter("literalAutolink");
     effects.enter("literalAutolinkWww");
-    return effects.check(wwwPrefix, effects.attempt(domain, effects.attempt(path3, wwwAfter), nok), nok)(code4);
+    return effects.check(wwwPrefix, effects.attempt(domain, effects.attempt(path4, wwwAfter), nok), nok)(code4);
   }
   __name(wwwStart, "wwwStart");
   function wwwAfter(code4) {
@@ -148103,7 +148262,7 @@ function tokenizeProtocolAutolink(effects, ok3, nok) {
   }
   __name(protocolSlashesInside, "protocolSlashesInside");
   function afterProtocol(code4) {
-    return code4 === null || asciiControl(code4) || markdownLineEndingOrSpace(code4) || unicodeWhitespace(code4) || unicodePunctuation(code4) ? nok(code4) : effects.attempt(domain, effects.attempt(path3, protocolAfter), nok)(code4);
+    return code4 === null || asciiControl(code4) || markdownLineEndingOrSpace(code4) || unicodeWhitespace(code4) || unicodePunctuation(code4) ? nok(code4) : effects.attempt(domain, effects.attempt(path4, protocolAfter), nok)(code4);
   }
   __name(afterProtocol, "afterProtocol");
   function protocolAfter(code4) {
@@ -177336,7 +177495,7 @@ function createInlineSpellingDictionary(inlineDict, source) {
 __name(createInlineSpellingDictionary, "createInlineSpellingDictionary");
 
 // ../../node_modules/cspell-lib/dist/lib/Settings/DictionarySettings.js
-var path9 = __toESM(require("node:path"), 1);
+var path10 = __toESM(require("node:path"), 1);
 
 // ../../node_modules/cspell-lib/dist/lib/util/util.js
 var uniqueFn = uniqueFilterFnGenerator;
@@ -177621,7 +177780,7 @@ __name(createAutoResolveWeakWeakCache, "createAutoResolveWeakWeakCache");
 // ../../node_modules/cspell-lib/dist/lib/util/resolveFile.js
 var import_node_module2 = require("node:module");
 var os4 = __toESM(require("node:os"), 1);
-var path8 = __toESM(require("node:path"), 1);
+var path9 = __toESM(require("node:path"), 1);
 var import_node_url11 = require("node:url");
 
 // ../../node_modules/global-directory/index.js
@@ -177750,10 +177909,10 @@ function urlParent(url2) {
   return new URL(hasTrailingSlash ? ".." : ".", url2);
 }
 __name(urlParent, "urlParent");
-function basenameOfUrlPathname(path26) {
-  const adj = path26.endsWith("/") ? 2 : 0;
-  const idx2 = path26.lastIndexOf("/", path26.length - adj);
-  return idx2 >= 0 ? path26.slice(idx2 + 1) : path26;
+function basenameOfUrlPathname(path27) {
+  const adj = path27.endsWith("/") ? 2 : 0;
+  const idx2 = path27.lastIndexOf("/", path27.length - adj);
+  return idx2 >= 0 ? path27.slice(idx2 + 1) : path27;
 }
 __name(basenameOfUrlPathname, "basenameOfUrlPathname");
 function isUrlLike(filename) {
@@ -178027,8 +178186,8 @@ var FileUrlBuilder = class {
     return new URL(this.normalizeFilePathForUrl(pathname), relativeToURL || this.cwd);
   }
   rootFileURL(filePath) {
-    const path26 = this.path;
-    const p = path26.parse(path26.normalize(path26.resolve(filePath ?? ".")));
+    const path27 = this.path;
+    const p = path27.parse(path27.normalize(path27.resolve(filePath ?? ".")));
     return new URL(this.normalizeFilePathForUrl(p.root), this.#getFsRootURL());
   }
   #getFsRootURL() {
@@ -178191,8 +178350,8 @@ codes2.ERR_INVALID_PACKAGE_CONFIG = createError(
    * @param {string} [base]
    * @param {string} [message]
    */
-  (path26, base, message) => {
-    return `Invalid package config ${path26}${base ? ` while importing ${base}` : ""}${message ? `. ${message}` : ""}`;
+  (path27, base, message) => {
+    return `Invalid package config ${path27}${base ? ` while importing ${base}` : ""}${message ? `. ${message}` : ""}`;
   },
   Error
 );
@@ -178224,8 +178383,8 @@ codes2.ERR_MODULE_NOT_FOUND = createError(
    * @param {string} base
    * @param {boolean} [exactUrl]
    */
-  (path26, base, exactUrl = false) => {
-    return `Cannot find ${exactUrl ? "module" : "package"} '${path26}' imported from ${base}`;
+  (path27, base, exactUrl = false) => {
+    return `Cannot find ${exactUrl ? "module" : "package"} '${path27}' imported from ${base}`;
   },
   Error
 );
@@ -178276,8 +178435,8 @@ codes2.ERR_UNKNOWN_FILE_EXTENSION = createError(
    * @param {string} extension
    * @param {string} path
    */
-  (extension2, path26) => {
-    return `Unknown file extension "${extension2}" for ${path26}`;
+  (extension2, path27) => {
+    return `Unknown file extension "${extension2}" for ${path27}`;
   },
   TypeError
 );
@@ -178700,9 +178859,9 @@ Default "index" lookups for the main are deprecated for ES modules.`,
   }
 }
 __name(emitLegacyIndexDeprecation, "emitLegacyIndexDeprecation");
-function tryStatSync(path26) {
+function tryStatSync(path27) {
   try {
-    return (0, import_node_fs4.statSync)(path26);
+    return (0, import_node_fs4.statSync)(path27);
   } catch {
   }
 }
@@ -181155,13 +181314,13 @@ var FileResolver = class {
       if (isRelative(filename)) {
         return paths2;
       }
-      for (; p && path8.dirname(p) !== p && p !== home; p = path8.dirname(p)) {
+      for (; p && path9.dirname(p) !== p && p !== home; p = path9.dirname(p)) {
         paths2.push(p);
       }
       return paths2;
     }
     __name(calcPaths, "calcPaths");
-    const paths = calcPaths(path8.resolve(relativeToPath));
+    const paths = calcPaths(path9.resolve(relativeToPath));
     try {
       const r7 = require.resolve(filename, { paths });
       return { filename: r7, relativeTo: relativeToPath, found: true, method: "tryNodeRequireResolve" };
@@ -181187,16 +181346,16 @@ var FileResolver = class {
       return void 0;
     }
     relativeTo = pathFromRelativeTo(relativeTo);
-    const toTry = [{ filename }, { filename: path8.resolve(relativeTo, filename), relativeTo }];
+    const toTry = [{ filename }, { filename: path9.resolve(relativeTo, filename), relativeTo }];
     for (const { filename: filename2, relativeTo: relativeTo2 } of toTry) {
-      const found = path8.isAbsolute(filename2) && await this.doesExist(toFileUrl(filename2));
+      const found = path9.isAbsolute(filename2) && await this.doesExist(toFileUrl(filename2));
       if (found)
         return { filename: filename2, relativeTo: relativeTo2?.toString(), found, method: "tryResolveExists" };
     }
-    filename = path8.resolve(filename);
+    filename = path9.resolve(filename);
     return {
       filename,
-      relativeTo: path8.resolve("."),
+      relativeTo: path9.resolve("."),
       found: await this.doesExist(toFileUrl(filename)),
       method: "tryResolveExists"
     };
@@ -181235,7 +181394,7 @@ var FileResolver = class {
 function patchFilename(filename, templateReplacements) {
   const defaultReplacements = {
     cwd: process.cwd(),
-    pathSeparator: path8.sep,
+    pathSeparator: path9.sep,
     userHome: os4.homedir()
   };
   filename = filename.replace(/^~(?=[/\\])/, defaultReplacements.userHome);
@@ -181260,15 +181419,15 @@ function isRelative(filename) {
     return true;
   if (filename.startsWith("../"))
     return true;
-  if (filename.startsWith("." + path8.sep))
+  if (filename.startsWith("." + path9.sep))
     return true;
-  if (filename.startsWith(".." + path8.sep))
+  if (filename.startsWith(".." + path9.sep))
     return true;
   return false;
 }
 __name(isRelative, "isRelative");
 function joinWith(filename, relativeTo) {
-  return relativeTo instanceof URL || isUrlLike(relativeTo) ? toFilePathOrHref(new URL(filename, relativeTo)) : path8.resolve(relativeTo, filename);
+  return relativeTo instanceof URL || isUrlLike(relativeTo) ? toFilePathOrHref(new URL(filename, relativeTo)) : path9.resolve(relativeTo, filename);
 }
 __name(joinWith, "joinWith");
 function pathFromRelativeTo(relativeTo) {
@@ -181364,7 +181523,7 @@ function fixPath(def) {
 __name(fixPath, "fixPath");
 function fixDicPath(defPath, defFile) {
   const parts = [defPath || "", defFile || ""].filter((p) => !!p);
-  return parts.length > 1 ? path9.join(...parts) : parts[0] || "";
+  return parts.length > 1 ? path10.join(...parts) : parts[0] || "";
 }
 __name(fixDicPath, "fixDicPath");
 function mapDictDefsToInternal(defs, pathToSettingsFile) {
@@ -181388,7 +181547,7 @@ function _mapDictDefToInternal(def, pathToSettingsFile) {
 }
 __name(_mapDictDefToInternal, "_mapDictDefToInternal");
 function determineName(filename, options) {
-  return options.name || path9.basename(filename);
+  return options.name || path10.basename(filename);
 }
 __name(determineName, "determineName");
 function calcDictionaryDefsToLoad(settings) {
@@ -181840,10 +181999,10 @@ var DictionaryLoader = class {
     return createInlineSpellingDictionary({ name: def.name, words: [] }, def.__source || "memory");
   }
   calcKey(def) {
-    const path26 = def.path;
-    const loaderType = determineType(toFileURL(path26), def);
+    const path27 = def.path;
+    const loaderType = determineType(toFileURL(path27), def);
     const optValues = importantOptionKeys.map((k2) => def[k2]?.toString() || "");
-    const parts = [path26, loaderType, ...optValues];
+    const parts = [path27, loaderType, ...optValues];
     return parts.join("|");
   }
 };
@@ -182875,8 +183034,8 @@ function uriToFilePath(uri) {
   return toFilePathOrHref(url2);
 }
 __name(uriToFilePath, "uriToFilePath");
-function normalizeDriveLetter(path26) {
-  return hasDriveLetter.test(path26) ? path26[0].toUpperCase() + path26.slice(1) : path26;
+function normalizeDriveLetter(path27) {
+  return hasDriveLetter.test(path27) ? path27[0].toUpperCase() + path27.slice(1) : path27;
 }
 __name(normalizeDriveLetter, "normalizeDriveLetter");
 function isHRef(url2) {
@@ -182911,20 +183070,20 @@ var UriImpl = class _UriImpl extends URI {
     super(uri.scheme, uri.authority, uri.path, uri.query, uri.fragment);
   }
   toString() {
-    const path26 = encodeURI(this.path || "").replaceAll(/[#?]/g, (c) => `%${(c.codePointAt(0) || 0).toString(16)}`);
-    const base = `${this.scheme}://${this.authority || ""}${path26}`;
+    const path27 = encodeURI(this.path || "").replaceAll(/[#?]/g, (c) => `%${(c.codePointAt(0) || 0).toString(16)}`);
+    const base = `${this.scheme}://${this.authority || ""}${path27}`;
     const query = this.query && `?${this.query}` || "";
     const fragment = this.fragment && `#${this.fragment}` || "";
     const url2 = base + query + fragment;
     return url2;
   }
   toJSON() {
-    const { scheme, authority, path: path26, query, fragment } = this;
-    return { scheme, authority, path: path26, query, fragment };
+    const { scheme, authority, path: path27, query, fragment } = this;
+    return { scheme, authority, path: path27, query, fragment };
   }
   with(change) {
-    const { scheme, authority, path: path26, query, fragment } = this;
-    const u = { scheme, authority, path: path26, query, fragment };
+    const { scheme, authority, path: path27, query, fragment } = this;
+    const u = { scheme, authority, path: path27, query, fragment };
     for (const key of keys2) {
       if (change[key] && typeof change[key] === "string") {
         u[key] = change[key];
@@ -182960,8 +183119,8 @@ var UriImpl = class _UriImpl extends URI {
     return _UriImpl.from(_UriImpl.file(filePath), { scheme: "stdin" });
   }
 };
-function normalizeFilePath(path26) {
-  return normalizeDriveLetter(path26.replaceAll("\\", "/"));
+function normalizeFilePath(path27) {
+  return normalizeDriveLetter(path27.replaceAll("\\", "/"));
 }
 __name(normalizeFilePath, "normalizeFilePath");
 function parseStdinUri(uri) {
@@ -182976,13 +183135,13 @@ function parseStdinUri(uri) {
   const iQ = uri.indexOf("?", pathStart);
   const idxQ = iQ > 0 && iQ < idxHash ? iQ : idxHash;
   const pathEnd = idxQ;
-  const path26 = uri.slice(pathStart, pathEnd);
+  const path27 = uri.slice(pathStart, pathEnd);
   const query = idxQ < idxHash ? uri.slice(idxQ + 1, idxHash) : "";
   const hash = uri.slice(idxHash + 1);
   const pathPrefix = idxSlashEnd - idxSlash > 2 ? "/" : "";
   return {
     scheme: "stdin",
-    path: pathPrefix + normalizeFilePath(decodeURI(path26)),
+    path: pathPrefix + normalizeFilePath(decodeURI(path27)),
     query: decodeURI(query),
     fragment: decodeURI(hash)
   };
@@ -183434,8 +183593,8 @@ function isGlobPatternNormalizedToRoot(g, options) {
   return g.root === options.root;
 }
 __name(isGlobPatternNormalizedToRoot, "isGlobPatternNormalizedToRoot");
-function urlBuilder(path26 = Path2) {
-  return path26 === Path2 ? fileUrlBuilder2 : new FileUrlBuilder({ path: path26 });
+function urlBuilder(path27 = Path2) {
+  return path27 === Path2 ? fileUrlBuilder2 : new FileUrlBuilder({ path: path27 });
 }
 __name(urlBuilder, "urlBuilder");
 function normalizePattern(pattern, nested) {
@@ -183485,9 +183644,9 @@ function normalizeGlobPatterns(patterns, options) {
 }
 __name(normalizeGlobPatterns, "normalizeGlobPatterns");
 function normalizeGlobPattern(g, options) {
-  const { root: root2, nodePath: path26 = Path2, nested } = options;
-  const builder = urlBuilder(path26);
-  const cwd = options.cwd ?? path26.resolve();
+  const { root: root2, nodePath: path27 = Path2, nested } = options;
+  const builder = urlBuilder(path27);
+  const cwd = options.cwd ?? path27.resolve();
   const cwdUrl = builder.toFileDirURL(cwd);
   const rootUrl2 = builder.toFileDirURL(root2, cwdUrl);
   const gIsGlobalPattern = isGlobPatternWithRoot(g) ? g.isGlobalPattern : void 0;
@@ -183512,8 +183671,8 @@ function normalizeGlobPattern(g, options) {
   return globs.map((glob) => ({ ...gr, glob, rawGlob, rawRoot, isGlobalPattern }));
 }
 __name(normalizeGlobPattern, "normalizeGlobPattern");
-function normalizeGlobToRoot(glob, root2, path26) {
-  const builder = urlBuilder(path26);
+function normalizeGlobToRoot(glob, root2, path27) {
+  const builder = urlBuilder(path27);
   glob = { ...glob };
   fixPatternRoot(glob, builder);
   const rootURL = builder.toFileDirURL(root2);
@@ -184046,14 +184205,14 @@ var CwdUrlResolver = class {
     this.#lastPath = this.#cwd;
     this.#lastUrl = this.#cwdUrl;
   }
-  resolveUrl(path26) {
-    path26 = path26 || this.#cwd;
-    if (path26 === this.#lastPath)
+  resolveUrl(path27) {
+    path27 = path27 || this.#cwd;
+    if (path27 === this.#lastPath)
       return this.#lastUrl;
-    if (path26 === this.#cwd)
+    if (path27 === this.#cwd)
       return this.#cwdUrl;
-    this.#lastPath = path26;
-    this.#lastUrl = toFileURL(path26);
+    this.#lastPath = path27;
+    this.#lastUrl = toFileURL(path27);
     return this.#lastUrl;
   }
   reset(cwd = process.cwd()) {
@@ -185625,7 +185784,7 @@ __name(isCSpellSettings2, "isCSpellSettings");
 
 // ../../node_modules/cspell-config-lib/dist/CSpellConfigFile/CSpellConfigFileYaml.js
 var import_node_assert9 = __toESM(require("node:assert"), 1);
-var import_yaml2 = __toESM(require_dist(), 1);
+var import_yaml3 = __toESM(require_dist(), 1);
 
 // ../../node_modules/cspell-config-lib/dist/UpdateConfig/CfgTree.js
 var nodeValueSymbol = Symbol.for("cspell.config.nodeValue");
@@ -185658,8 +185817,8 @@ var CSpellConfigFileYaml = class _CSpellConfigFileYaml extends MutableCSpellConf
     return this.#settings ?? this.yamlDoc.toJS();
   }
   addWords(wordsToAdd) {
-    const cfgWords = this.yamlDoc.get("words") || new import_yaml2.YAMLSeq();
-    (0, import_node_assert9.default)((0, import_yaml2.isSeq)(cfgWords), "Expected words to be a YAML sequence");
+    const cfgWords = this.yamlDoc.get("words") || new import_yaml3.YAMLSeq();
+    (0, import_node_assert9.default)((0, import_yaml3.isSeq)(cfgWords), "Expected words to be a YAML sequence");
     const knownWords = new Set(cfgWords.items.map((item) => getScalarValue(item)));
     wordsToAdd.forEach((w) => {
       if (knownWords.has(w))
@@ -185675,7 +185834,7 @@ var CSpellConfigFileYaml = class _CSpellConfigFileYaml extends MutableCSpellConf
     return this;
   }
   serialize() {
-    return (0, import_yaml2.stringify)(this.yamlDoc, { indent: this.indent });
+    return (0, import_yaml3.stringify)(this.yamlDoc, { indent: this.indent });
   }
   setValue(key, value2) {
     if (isNodeValue(value2)) {
@@ -185714,7 +185873,7 @@ var CSpellConfigFileYaml = class _CSpellConfigFileYaml extends MutableCSpellConf
   }
   getFieldNode(key) {
     const contents = this.yamlDoc.contents;
-    if (!(0, import_yaml2.isMap)(contents)) {
+    if (!(0, import_yaml3.isMap)(contents)) {
       return void 0;
     }
     const found = findPair(contents, key);
@@ -185749,9 +185908,9 @@ var CSpellConfigFileYaml = class _CSpellConfigFileYaml extends MutableCSpellConf
     this.yamlDoc.commentBefore = commentBefore;
     const contents = this.#getContentsMap();
     const firstPair = contents.items[0];
-    if (firstPair && (0, import_yaml2.isPair)(firstPair)) {
+    if (firstPair && (0, import_yaml3.isPair)(firstPair)) {
       const key = firstPair.key;
-      if ((0, import_yaml2.isNode)(key)) {
+      if ((0, import_yaml3.isNode)(key)) {
         removeSchemaComment(key);
       }
     }
@@ -185764,8 +185923,8 @@ var CSpellConfigFileYaml = class _CSpellConfigFileYaml extends MutableCSpellConf
     const doc = this.yamlDoc;
     doc.comment = null;
     doc.commentBefore = null;
-    (0, import_yaml2.visit)(this.yamlDoc, (_2, node2) => {
-      if (!((0, import_yaml2.isScalar)(node2) || (0, import_yaml2.isMap)(node2) || (0, import_yaml2.isSeq)(node2)))
+    (0, import_yaml3.visit)(this.yamlDoc, (_2, node2) => {
+      if (!((0, import_yaml3.isScalar)(node2) || (0, import_yaml3.isMap)(node2) || (0, import_yaml3.isSeq)(node2)))
         return;
       node2.comment = null;
       node2.commentBefore = null;
@@ -185798,35 +185957,35 @@ var CSpellConfigFileYaml = class _CSpellConfigFileYaml extends MutableCSpellConf
     this.#fixPair(pair);
   }
   #toNode(value2) {
-    return (0, import_yaml2.isNode)(value2) ? value2 : this.yamlDoc.createNode(value2);
+    return (0, import_yaml3.isNode)(value2) ? value2 : this.yamlDoc.createNode(value2);
   }
   #fixPair(pair) {
-    (0, import_node_assert9.default)((0, import_yaml2.isPair)(pair), "Expected pair to be a Pair");
+    (0, import_node_assert9.default)((0, import_yaml3.isPair)(pair), "Expected pair to be a Pair");
     pair.key = this.#toNode(pair.key);
     pair.value = this.#toNode(pair.value);
     return pair;
   }
   #getContentsMap() {
     const contents = this.yamlDoc.contents;
-    (0, import_node_assert9.default)((0, import_yaml2.isMap)(contents), "Expected contents to be a YAMLMap");
+    (0, import_node_assert9.default)((0, import_yaml3.isMap)(contents), "Expected contents to be a YAMLMap");
     return contents;
   }
   static parse(file) {
     return parseCSpellConfigFileYaml(file);
   }
   static from(url2, settings, indent3 = 2) {
-    const yamlDoc = new import_yaml2.Document(settings);
+    const yamlDoc = new import_yaml3.Document(settings);
     return new _CSpellConfigFileYaml(url2, yamlDoc, indent3);
   }
 };
 function parseCSpellConfigFileYaml(file) {
   const { url: url2, content: content3 } = file;
   try {
-    const doc = (0, import_yaml2.parseDocument)(content3);
-    if (doc.contents === null || (0, import_yaml2.isScalar)(doc.contents) && !doc.contents.value) {
-      doc.contents = new import_yaml2.YAMLMap();
+    const doc = (0, import_yaml3.parseDocument)(content3);
+    if (doc.contents === null || (0, import_yaml3.isScalar)(doc.contents) && !doc.contents.value) {
+      doc.contents = new import_yaml3.YAMLMap();
     }
-    if (!(0, import_yaml2.isMap)(doc.contents)) {
+    if (!(0, import_yaml3.isMap)(doc.contents)) {
       throw new ParseError(url2, `Invalid YAML content ${url2}`);
     }
     const indent3 = detectIndentAsNum(content3);
@@ -185840,17 +185999,17 @@ function parseCSpellConfigFileYaml(file) {
 }
 __name(parseCSpellConfigFileYaml, "parseCSpellConfigFileYaml");
 function getScalarValue(node2) {
-  if ((0, import_yaml2.isScalar)(node2)) {
+  if ((0, import_yaml3.isScalar)(node2)) {
     return node2.value;
   }
   return node2;
 }
 __name(getScalarValue, "getScalarValue");
 function toScalar(node2) {
-  if ((0, import_yaml2.isScalar)(node2)) {
+  if ((0, import_yaml3.isScalar)(node2)) {
     return node2;
   }
-  return new import_yaml2.Scalar(node2);
+  return new import_yaml3.Scalar(node2);
 }
 __name(toScalar, "toScalar");
 function groupWords(words) {
@@ -185871,7 +186030,7 @@ function groupWords(words) {
 }
 __name(groupWords, "groupWords");
 function isSectionHeader(word) {
-  if (!(0, import_yaml2.isScalar)(word) || !word.commentBefore && !word.spaceBefore)
+  if (!(0, import_yaml3.isScalar)(word) || !word.commentBefore && !word.spaceBefore)
     return false;
   if (word.spaceBefore)
     return true;
@@ -185881,7 +186040,7 @@ function isSectionHeader(word) {
 }
 __name(isSectionHeader, "isSectionHeader");
 function adjustSectionHeader(word, prev, isFirstSection) {
-  if (!(0, import_yaml2.isScalar)(prev))
+  if (!(0, import_yaml3.isScalar)(prev))
     return;
   let captureComment = isFirstSection;
   if (prev.spaceBefore) {
@@ -185920,7 +186079,7 @@ function sortWords(words) {
     group.sort((a, b) => {
       return compare2(getScalarValue(a), getScalarValue(b));
     });
-    if (group[0] !== head && (0, import_yaml2.isScalar)(head)) {
+    if (group[0] !== head && (0, import_yaml3.isScalar)(head)) {
       const first3 = group[0] = toScalar(group[0]);
       adjustSectionHeader(first3, head, firstGroup);
     }
@@ -185931,7 +186090,7 @@ function sortWords(words) {
 }
 __name(sortWords, "sortWords");
 function cloneWord(word) {
-  if ((0, import_yaml2.isScalar)(word)) {
+  if ((0, import_yaml3.isScalar)(word)) {
     return word.clone();
   }
   return word;
@@ -185945,10 +186104,10 @@ function toConfigNode(doc, yNode) {
   if (isYamlSeq(yNode)) {
     return toConfigArrayNode(doc, yNode);
   }
-  if ((0, import_yaml2.isMap)(yNode)) {
+  if ((0, import_yaml3.isMap)(yNode)) {
     return toConfigObjectNode(doc, yNode);
   }
-  if ((0, import_yaml2.isScalar)(yNode)) {
+  if ((0, import_yaml3.isScalar)(yNode)) {
     return toConfigScalarNode(doc, yNode);
   }
   throw new Error(`Unsupported YAML node type: ${yamlNodeType(yNode)}`);
@@ -186100,7 +186259,7 @@ var ConfigScalarNode = class extends ConfigNodeBase {
     super("scalar");
     this.$doc = doc;
     this.$yNode = yNode;
-    (0, import_node_assert9.default)((0, import_yaml2.isScalar)(yNode), "Expected yNode to be a Scalar");
+    (0, import_node_assert9.default)((0, import_yaml3.isScalar)(yNode), "Expected yNode to be a Scalar");
   }
   get value() {
     return this.$yNode.toJS(this.$doc);
@@ -186134,17 +186293,17 @@ function toConfigScalarNode(doc, yNode) {
 }
 __name(toConfigScalarNode, "toConfigScalarNode");
 function isYamlSeq(node2) {
-  return (0, import_yaml2.isSeq)(node2);
+  return (0, import_yaml3.isSeq)(node2);
 }
 __name(isYamlSeq, "isYamlSeq");
 function yamlNodeType(node2) {
-  if ((0, import_yaml2.isScalar)(node2))
+  if ((0, import_yaml3.isScalar)(node2))
     return "scalar";
-  if ((0, import_yaml2.isSeq)(node2))
+  if ((0, import_yaml3.isSeq)(node2))
     return "seq";
-  if ((0, import_yaml2.isMap)(node2))
+  if ((0, import_yaml3.isMap)(node2))
     return "map";
-  if ((0, import_yaml2.isAlias)(node2))
+  if ((0, import_yaml3.isAlias)(node2))
     return "alias";
   return "unknown";
 }
@@ -186162,12 +186321,12 @@ function setYamlNodeComments(yamlNode, comments) {
 __name(setYamlNodeComments, "setYamlNodeComments");
 function setYamlNodeValue(yamlNode, nodeValue) {
   setYamlNodeComments(yamlNode, nodeValue);
-  if ((0, import_yaml2.isScalar)(yamlNode)) {
+  if ((0, import_yaml3.isScalar)(yamlNode)) {
     yamlNode.value = nodeValue.value;
     return;
   }
   const value2 = nodeValue.value;
-  if ((0, import_yaml2.isSeq)(yamlNode)) {
+  if ((0, import_yaml3.isSeq)(yamlNode)) {
     (0, import_node_assert9.default)(Array.isArray(value2), "Expected value to be an array for YAMLSeq");
     yamlNode.items = [];
     for (let i = 0; i < value2.length; ++i) {
@@ -186175,7 +186334,7 @@ function setYamlNodeValue(yamlNode, nodeValue) {
     }
     return;
   }
-  if ((0, import_yaml2.isMap)(yamlNode)) {
+  if ((0, import_yaml3.isMap)(yamlNode)) {
     (0, import_node_assert9.default)(typeof value2 === "object" && value2 !== null, "Expected value to be an object for YAMLMap");
     yamlNode.items = [];
     for (const [key, val] of Object.entries(value2)) {
@@ -186187,17 +186346,17 @@ function setYamlNodeValue(yamlNode, nodeValue) {
 }
 __name(setYamlNodeValue, "setYamlNodeValue");
 function findPair(yNode, yKey) {
-  const key = (0, import_yaml2.isScalar)(yKey) ? yKey.value : yKey;
-  if (!(0, import_yaml2.isMap)(yNode))
+  const key = (0, import_yaml3.isScalar)(yKey) ? yKey.value : yKey;
+  if (!(0, import_yaml3.isMap)(yNode))
     return void 0;
   const items = yNode.items;
   for (const item of items) {
-    if (!(0, import_yaml2.isPair)(item))
+    if (!(0, import_yaml3.isPair)(item))
       continue;
     if (item.key === key) {
       return item;
     }
-    if ((0, import_yaml2.isScalar)(item.key) && item.key.value === key) {
+    if ((0, import_yaml3.isScalar)(item.key) && item.key.value === key) {
       return item;
     }
   }
@@ -186348,8 +186507,8 @@ var CSpellConfigFileReaderWriterImpl = class {
   }
 };
 function isTrusted(url2, trustedUrls, untrustedExtensions) {
-  const path26 = url2.pathname;
-  const ext = (0, import_posix.extname)(path26).toLowerCase();
+  const path27 = url2.pathname;
+  const ext = (0, import_posix.extname)(path27).toLowerCase();
   if (!untrustedExtensions.has(ext))
     return true;
   const href = url2.href;
@@ -186594,13 +186753,13 @@ __name(envPaths, "envPaths");
 
 // ../../node_modules/xdg-basedir/index.js
 var import_os = __toESM(require("os"), 1);
-var import_path3 = __toESM(require("path"), 1);
+var import_path4 = __toESM(require("path"), 1);
 var homeDirectory = import_os.default.homedir();
 var { env: env2 } = process;
-var xdgData = env2.XDG_DATA_HOME || (homeDirectory ? import_path3.default.join(homeDirectory, ".local", "share") : void 0);
-var xdgConfig = env2.XDG_CONFIG_HOME || (homeDirectory ? import_path3.default.join(homeDirectory, ".config") : void 0);
-var xdgState = env2.XDG_STATE_HOME || (homeDirectory ? import_path3.default.join(homeDirectory, ".local", "state") : void 0);
-var xdgCache = env2.XDG_CACHE_HOME || (homeDirectory ? import_path3.default.join(homeDirectory, ".cache") : void 0);
+var xdgData = env2.XDG_DATA_HOME || (homeDirectory ? import_path4.default.join(homeDirectory, ".local", "share") : void 0);
+var xdgConfig = env2.XDG_CONFIG_HOME || (homeDirectory ? import_path4.default.join(homeDirectory, ".config") : void 0);
+var xdgState = env2.XDG_STATE_HOME || (homeDirectory ? import_path4.default.join(homeDirectory, ".local", "state") : void 0);
+var xdgCache = env2.XDG_CACHE_HOME || (homeDirectory ? import_path4.default.join(homeDirectory, ".cache") : void 0);
 var xdgRuntime = env2.XDG_RUNTIME_DIR || void 0;
 var xdgDataDirectories = (env2.XDG_DATA_DIRS || "/usr/local/share/:/usr/share/").split(":");
 if (xdgData) {
@@ -187762,9 +187921,9 @@ function createIO(fs11) {
   };
 }
 __name(createIO, "createIO");
-async function isDirectory(fs11, path26) {
+async function isDirectory(fs11, path27) {
   try {
-    return (await fs11.stat(path26)).isDirectory();
+    return (await fs11.stat(path27)).isDirectory();
   } catch {
     return false;
   }
@@ -189688,7 +189847,7 @@ function extractSettingsFromText(text6) {
 __name(extractSettingsFromText, "extractSettingsFromText");
 
 // ../../node_modules/cspell-lib/dist/lib/textValidation/determineTextDocumentSettings.js
-var path15 = __toESM(require("node:path"), 1);
+var path16 = __toESM(require("node:path"), 1);
 async function determineTextDocumentSettings(doc, settings) {
   const filename = uriToFilePath(doc.uri);
   const settingsWithDefaults = mergeSettings(await getDefaultSettings(settings.loadDefaultConfiguration ?? true), await getGlobalSettingsAsync(), settings);
@@ -189701,7 +189860,7 @@ async function determineTextDocumentSettings(doc, settings) {
 }
 __name(determineTextDocumentSettings, "determineTextDocumentSettings");
 function getLanguageForFilename(filename) {
-  const basename5 = path15.basename(filename);
+  const basename5 = path16.basename(filename);
   return findMatchingFileTypes(basename5);
 }
 __name(getLanguageForFilename, "getLanguageForFilename");
@@ -190281,25 +190440,25 @@ function splitIntoWords(lineSeg, breaks, has2) {
     return results;
   }
   __name(pathToWords, "pathToWords");
-  function addToKnownPaths(candidate, path26) {
+  function addToKnownPaths(candidate, path27) {
     for (let can = candidate; can !== void 0; can = can.p) {
       const t = can.text;
       const i = can.i;
-      const cost = (!t || t.isFound ? 0 : t.text.length) + (path26?.c ?? 0);
+      const cost = (!t || t.isFound ? 0 : t.text.length) + (path27?.c ?? 0);
       const exitingPath = knownPathsByIndex.get(i);
       if (exitingPath && exitingPath.c <= cost) {
         return void 0;
       }
       const node2 = {
-        n: path26,
+        n: path27,
         i,
         c: cost,
         text: t
       };
       knownPathsByIndex.set(i, node2);
-      path26 = node2;
+      path27 = node2;
     }
-    return path26;
+    return path27;
   }
   __name(addToKnownPaths, "addToKnownPaths");
   let maxCost = lineSeg.relEnd - lineSeg.relStart;
@@ -191642,7 +191801,7 @@ async function execCheckCodespell(depthNodes, whiteList = [], generateSuggestion
 __name(execCheckCodespell, "execCheckCodespell");
 
 // ../checkers/src/core/check-link-validity.ts
-var import_path4 = __toESM(require("path"));
+var import_path5 = __toESM(require("path"));
 var LINK_VALIDITY_CHECK = "link-validity-check";
 var EN_DESCRIPTION = {
   \u951A\u70B9\u65E0\u6CD5\u8BBF\u95EE: "Invalid anchor.",
@@ -191799,7 +191958,7 @@ async function execCheckLinkValidity(depthNodes, opts) {
             if (link3.endsWith(".md/") || link3.endsWith(".html/")) {
               errors.push({ status: 404, zhMsg: "\u951A\u70B9\u65E0\u6CD5\u8BBF\u95EE\uFF0C#\u524D\u5B58\u5728\u591A\u4F59\u7684/" });
             } else {
-              const mdPath = import_path4.default.join(prefixPath, decodeURI(link3.replace(".html", ".md")));
+              const mdPath = import_path5.default.join(prefixPath, decodeURI(link3.replace(".html", ".md")));
               if (!await isValidAnchor(mdPath, anchor)) {
                 errors.push({ status: 404, zhMsg: "\u951A\u70B9\u65E0\u6CD5\u8BBF\u95EE" });
               }
@@ -191872,9 +192031,9 @@ async function execCheckLinkValidity(depthNodes, opts) {
 __name(execCheckLinkValidity, "execCheckLinkValidity");
 
 // ../checkers/src/core/check-md-in-toc.ts
-var import_path5 = __toESM(require("path"));
+var import_path6 = __toESM(require("path"));
 function isMdInToc(toc, dirPath, mdPath, signal) {
-  if (toc && typeof toc.href === "string" && import_path5.default.join(dirPath, toc.href).replace(/\\/g, "/") === mdPath) {
+  if (toc && typeof toc.href === "string" && import_path6.default.join(dirPath, toc.href).replace(/\\/g, "/") === mdPath) {
     return true;
   }
   if (Array.isArray(toc?.sections)) {
@@ -191897,7 +192056,7 @@ async function execCheckMdInToc(markdownPath, signal) {
   let tocPath = "";
   while (dirArr.length) {
     const dirPath = dirArr.join("/");
-    tocPath = import_path5.default.join(dirPath, "_toc.yaml");
+    tocPath = import_path6.default.join(dirPath, "_toc.yaml");
     if (await existsAsync(tocPath)) {
       const yamlObj = await getYamlAsync(tocPath);
       if (signal?.aborted) {
@@ -192402,7 +192561,7 @@ function execCheckTagClosed(depthNodes, signal) {
 __name(execCheckTagClosed, "execCheckTagClosed");
 
 // ../checkers/src/core/check-toc.ts
-var import_yaml3 = __toESM(require_dist());
+var import_yaml4 = __toESM(require_dist());
 var TOC_CHECK = "toc-check";
 var ALLOWED_KEYS_MAP = {
   label: {
@@ -192585,7 +192744,7 @@ function collectRemoteMdHrefs(node2, remoteMdHrefs) {
   if (!node2) {
     return;
   }
-  if ((0, import_yaml3.isMap)(node2)) {
+  if ((0, import_yaml4.isMap)(node2)) {
     const hrefItem = node2.items.find(({ key }) => key.toString() === "href");
     if (hrefItem?.value) {
       const hrefVal = hrefItem.value.toJSON();
@@ -192611,7 +192770,7 @@ function collectRemoteMdHrefs(node2, remoteMdHrefs) {
     }
     return;
   }
-  if ((0, import_yaml3.isSeq)(node2)) {
+  if ((0, import_yaml4.isSeq)(node2)) {
     for (const item of node2.items) {
       collectRemoteMdHrefs(item, remoteMdHrefs);
     }
@@ -192620,7 +192779,7 @@ function collectRemoteMdHrefs(node2, remoteMdHrefs) {
 }
 __name(collectRemoteMdHrefs, "collectRemoteMdHrefs");
 async function visitToc(node2, tocDir, results, proxy, signal, firstCall = false) {
-  if ((0, import_yaml3.isMap)(node2)) {
+  if ((0, import_yaml4.isMap)(node2)) {
     for (const { key, value: value2 } of node2.items) {
       if (signal?.aborted) {
         throw new Error("aborted");
@@ -192770,7 +192929,7 @@ async function visitToc(node2, tocDir, results, proxy, signal, firstCall = false
     }
     return;
   }
-  if ((0, import_yaml3.isSeq)(node2)) {
+  if ((0, import_yaml4.isSeq)(node2)) {
     for (const item of node2.items) {
       if (signal?.aborted) {
         throw new Error("aborted");
@@ -192798,7 +192957,7 @@ async function execCheckToc(content3, tocDir, proxy, signal) {
   const results = [];
   const remoteMdHrefs = [];
   try {
-    const toc = (0, import_yaml3.parseDocument)(content3);
+    const toc = (0, import_yaml4.parseDocument)(content3);
     collectRemoteMdHrefs(toc.contents, remoteMdHrefs);
     await visitToc(toc.contents, tocDir, results, proxy, signal, true);
   } catch {
@@ -192849,7 +193008,7 @@ function execCheckFileNaming(name2, nameWhiteList = []) {
 __name(execCheckFileNaming, "execCheckFileNaming");
 
 // ../checkers/src/core/check-file-naming-consistency.ts
-var import_path6 = __toESM(require("path"));
+var import_path7 = __toESM(require("path"));
 var FILE_NAMING_CONSISTENCY_CHECK = "file-naming-consistency-check";
 async function execCheckFileNamingConsistency(mdPath, nameWhiteList = []) {
   const mdName = mdPath.replace(/\\/g, "/").split("/").pop();
@@ -192860,19 +193019,405 @@ async function execCheckFileNamingConsistency(mdPath, nameWhiteList = []) {
   if (await existsAsync(localePath)) {
     return [true];
   }
-  const filenames = await readdirAsync(import_path6.default.dirname(localePath));
+  const filenames = await readdirAsync(import_path7.default.dirname(localePath));
   const snakeLowerName = mdName.toLowerCase().replace(/-/g, "_");
   for (const filename of filenames) {
     if (filename.toLowerCase().replace(/-/g, "_") === snakeLowerName) {
-      return [false, import_path6.default.join(import_path6.default.dirname(localePath), filename).replace(/\\/g, "/")];
+      return [false, import_path7.default.join(import_path7.default.dirname(localePath), filename).replace(/\\/g, "/")];
     }
   }
   return [false];
 }
 __name(execCheckFileNamingConsistency, "execCheckFileNamingConsistency");
 
+// ../checkers/src/core/check-frontmatter.ts
+var import_yaml5 = __toESM(require_dist());
+var FRONTMATTER_CHECK = "frontmatter-check";
+var OPENING_FENCE = /^---[ \t]*$/;
+var CLOSING_FENCE = /^(---|\.\.\.)[ \t]*$/;
+function stripBom(content3) {
+  return content3.charCodeAt(0) === 65279 ? content3.slice(1) : content3;
+}
+__name(stripBom, "stripBom");
+function readLine(text6, lineStart) {
+  const lineEnd2 = text6.indexOf("\n", lineStart);
+  if (lineEnd2 === -1) {
+    return { value: text6.slice(lineStart), start: lineStart, end: text6.length, next: text6.length };
+  }
+  return {
+    value: text6.slice(lineStart, lineEnd2).replace(/\r$/, ""),
+    start: lineStart,
+    end: lineEnd2,
+    next: lineEnd2 + 1
+  };
+}
+__name(readLine, "readLine");
+function findClosingFence(text6, contentStart) {
+  let lineStart = contentStart;
+  while (lineStart < text6.length) {
+    const line = readLine(text6, lineStart);
+    if (CLOSING_FENCE.test(line.value)) {
+      return line.start;
+    }
+    lineStart = line.next;
+  }
+  return -1;
+}
+__name(findClosingFence, "findClosingFence");
+function findUnclosedQuote(body, quoteChar) {
+  let lineIndex = 0;
+  let column = 1;
+  let openLineIndex = -1;
+  let openColumn = -1;
+  let inQuote = false;
+  for (let i = 0; i < body.length; i++) {
+    const char = body[i];
+    if (char === "\n") {
+      lineIndex++;
+      column = 1;
+      continue;
+    }
+    if (!inQuote) {
+      if (char === quoteChar) {
+        inQuote = true;
+        openLineIndex = lineIndex;
+        openColumn = column;
+      }
+    } else if (quoteChar === '"') {
+      if (char === "\\") {
+        const next = body[i + 1];
+        i++;
+        if (next === "\n") {
+          lineIndex++;
+          column = 1;
+        } else {
+          column += 2;
+        }
+        continue;
+      }
+      if (char === '"') {
+        inQuote = false;
+      }
+    } else if (char === "'") {
+      if (body[i + 1] === "'") {
+        i++;
+        column += 2;
+        continue;
+      }
+      inQuote = false;
+    }
+    column++;
+  }
+  return inQuote ? { lineIndex: openLineIndex, column: openColumn } : null;
+}
+__name(findUnclosedQuote, "findUnclosedQuote");
+function findUnclosedBracket(body, open, close2) {
+  let lineIndex = 0;
+  let column = 1;
+  let quote = null;
+  const stack = [];
+  for (let i = 0; i < body.length; i++) {
+    const char = body[i];
+    if (char === "\n") {
+      lineIndex++;
+      column = 1;
+      continue;
+    }
+    if (quote === '"') {
+      if (char === "\\") {
+        const next = body[i + 1];
+        i++;
+        if (next === "\n") {
+          lineIndex++;
+          column = 1;
+        } else {
+          column += 2;
+        }
+        continue;
+      }
+      if (char === '"') {
+        quote = null;
+      }
+      column++;
+      continue;
+    }
+    if (quote === "'") {
+      if (char === "'") {
+        if (body[i + 1] === "'") {
+          i++;
+          column += 2;
+          continue;
+        }
+        quote = null;
+      }
+      column++;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      column++;
+      continue;
+    }
+    if (char === "#" && (i === 0 || /\s/.test(body[i - 1]))) {
+      while (i + 1 < body.length && body[i + 1] !== "\n") {
+        i++;
+        column++;
+      }
+      continue;
+    }
+    if (char === open) {
+      stack.push({ lineIndex, column });
+    } else if (char === close2) {
+      stack.pop();
+    }
+    column++;
+  }
+  return stack.length > 0 ? stack[0] : null;
+}
+__name(findUnclosedBracket, "findUnclosedBracket");
+function getYamlErrorMessage(error) {
+  const raw = error.message;
+  switch (error.code) {
+    case "DUPLICATE_KEY":
+      return {
+        zh: "\u5B57\u6BB5\u540D\u91CD\u590D\u5B9A\u4E49\uFF0C\u8BF7\u5220\u9664\u6216\u91CD\u547D\u540D\u91CD\u590D\u7684\u5B57\u6BB5",
+        en: "Duplicate field name, please remove or rename the duplicate field."
+      };
+    case "MULTIPLE_DOCS":
+      return {
+        zh: "frontmatter \u4E2D\u53EA\u80FD\u5305\u542B\u4E00\u4E2A YAML \u6587\u6863\uFF0C\u8BF7\u5220\u9664\u591A\u4F59\u7684 ---",
+        en: "frontmatter can only contain one YAML document, please remove the extra ---."
+      };
+    case "BAD_ALIAS":
+      return {
+        zh: "\u522B\u540D\u5199\u6CD5\u4E0D\u5408\u6CD5\uFF0C\u8BF7\u68C0\u67E5\u4EE5 * \u5F00\u5934\u7684\u951A\u70B9\u5F15\u7528\u662F\u5426\u5B58\u5728",
+        en: "Invalid alias, please check whether the referenced anchor exists."
+      };
+    case "UNEXPECTED_TOKEN":
+      if (/block-seq-ind on same line with key/i.test(raw)) {
+        return {
+          zh: '\u5B57\u6BB5\u503C\u4E0D\u80FD\u4EE5 "-" \u5F00\u5934\uFF0C\u5426\u5219\u4F1A\u88AB\u8BC6\u522B\u4E3A\u6570\u7EC4\u5143\u7D20\uFF1B\u8BF7\u7ED9\u503C\u52A0\u4E0A\u5F15\u53F7\uFF08\u5982 key: "- \u5185\u5BB9"\uFF09\uFF0C\u6216\u6539\u7528\u6570\u7EC4\u5199\u6CD5',
+          en: 'A field value cannot start with "-", otherwise it is parsed as an array item; quote the value (e.g. key: "- text") or use array syntax.'
+        };
+      }
+      return {
+        zh: "\u8BE5\u4F4D\u7F6E\u51FA\u73B0\u4E86\u65E0\u6CD5\u8BC6\u522B\u7684\u5185\u5BB9\uFF0C\u8BF7\u68C0\u67E5\u7B26\u53F7\u3001\u7F29\u8FDB\u6216\u6362\u884C\u662F\u5426\u6B63\u786E",
+        en: "Unexpected content here, please check the symbols, indentation, or line breaks."
+      };
+    case "MISSING_CHAR":
+      if (/Missing closing .*quote/i.test(raw)) {
+        return {
+          zh: "\u5F15\u53F7\u672A\u95ED\u5408\uFF0C\u8BF7\u8865\u5168\u6210\u5BF9\u7684\u5F15\u53F7",
+          en: "Unclosed quote, please add the closing quote."
+        };
+      }
+      if (/Missing closing .*\]/i.test(raw) || /end with a \]/i.test(raw)) {
+        return {
+          zh: "\u65B9\u62EC\u53F7 [] \u672A\u95ED\u5408\uFF0C\u8BF7\u8865\u5168",
+          en: "Unclosed square bracket [], please add the closing bracket."
+        };
+      }
+      if (/Missing closing .*\}/i.test(raw) || /end with a \}/i.test(raw)) {
+        return {
+          zh: "\u82B1\u62EC\u53F7 {} \u672A\u95ED\u5408\uFF0C\u8BF7\u8865\u5168",
+          en: "Unclosed curly brace {}, please add the closing brace."
+        };
+      }
+      if (/Implicit map keys need to be followed by map values/i.test(raw)) {
+        return {
+          zh: "\u5B57\u6BB5\u540E\u7F3A\u5C11\u6709\u6548\u7684\u503C\uFF0C\u8BF7\u68C0\u67E5\u5192\u53F7\u540E\u662F\u5426\u6B63\u786E\u586B\u5199",
+          en: "A field is missing a valid value, please check the content after the colon."
+        };
+      }
+      return {
+        zh: "\u8BE5\u884C\u5185\u5BB9\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u68C0\u67E5\u5F15\u53F7\u3001\u62EC\u53F7\u6216\u5192\u53F7\u662F\u5426\u6210\u5BF9",
+        en: "Incomplete content on this line, please check whether quotes, brackets, and colons are paired."
+      };
+    case "BAD_INDENT":
+      if (/end with a \]/i.test(raw)) {
+        return {
+          zh: "\u65B9\u62EC\u53F7 [] \u672A\u95ED\u5408\u6216\u7F29\u8FDB\u4E0D\u6B63\u786E\uFF0C\u8BF7\u68C0\u67E5",
+          en: "Unclosed square bracket [] or incorrect indentation, please check."
+        };
+      }
+      if (/end with a \}/i.test(raw)) {
+        return {
+          zh: "\u82B1\u62EC\u53F7 {} \u672A\u95ED\u5408\u6216\u7F29\u8FDB\u4E0D\u6B63\u786E\uFF0C\u8BF7\u68C0\u67E5",
+          en: "Unclosed curly brace {} or incorrect indentation, please check."
+        };
+      }
+      return {
+        zh: "\u7F29\u8FDB\u4E0D\u6B63\u786E\uFF0C\u8BF7\u68C0\u67E5\u5B57\u6BB5\u5C42\u7EA7",
+        en: "Incorrect indentation, please check the field hierarchy."
+      };
+    case "BLOCK_AS_IMPLICIT_KEY":
+      return {
+        zh: '\u7F29\u8FDB\u6216\u5192\u53F7\u5199\u6CD5\u4E0D\u6B63\u786E\uFF0C\u5B57\u6BB5\u503C\u4E0D\u80FD\u4E0E\u5B57\u6BB5\u540D\u5D4C\u5957\u5728\u540C\u4E00\u884C\uFF1B\u8BF7\u68C0\u67E5\u5185\u5BB9\u662F\u5426\u5B58\u5728\u82F1\u6587\u5192\u53F7":"\uFF0C\u82E5\u5B58\u5728\u8BF7\u7ED9\u6574\u53E5\u8BDD\u7528\u82F1\u6587\u7684\u5355\u5F15\u53F7\u6216\u53CC\u5F15\u53F7\u8FDB\u884C\u5305\u88F9',
+        en: "Incorrect indentation or colon usage; a field value cannot be nested on the same line as the field name. If the content contains English quotes, please wrap the whole sentence in English single or double quotes."
+      };
+    case "MULTILINE_IMPLICIT_KEY":
+      return {
+        zh: "\u5B57\u6BB5\u540D\u548C\u503C\u9700\u8981\u5199\u5728\u540C\u4E00\u884C\uFF0C\u8BF7\u68C0\u67E5\u6362\u884C\u548C\u7F29\u8FDB",
+        en: "The field name and value must be on the same line, please check line breaks and indentation."
+      };
+    default:
+      return {
+        zh: "YAML \u8BED\u6CD5\u4E0D\u6B63\u786E\uFF0C\u8BF7\u68C0\u67E5\u8BE5\u884C\u7684\u7F29\u8FDB\u3001\u5192\u53F7\u3001\u5F15\u53F7\u6216\u62EC\u53F7",
+        en: "Invalid YAML syntax, please check the indentation, colon, quotes, or brackets on this line."
+      };
+  }
+}
+__name(getYamlErrorMessage, "getYamlErrorMessage");
+function execCheckFrontmatter(content3, signal) {
+  try {
+    return runCheckFrontmatter(content3, signal);
+  } catch (error) {
+    console.error("[frontmatter-check] \u68C0\u67E5\u5F02\u5E38\uFF1A", error);
+    return [];
+  }
+}
+__name(execCheckFrontmatter, "execCheckFrontmatter");
+function runCheckFrontmatter(content3, signal) {
+  const results = [];
+  if (signal?.aborted) {
+    return results;
+  }
+  const text6 = stripBom(content3);
+  const openingLine = readLine(text6, 0);
+  if (!OPENING_FENCE.test(openingLine.value)) {
+    return results;
+  }
+  const contentStart = openingLine.next;
+  const closingStart = findClosingFence(text6, contentStart);
+  if (closingStart === -1) {
+    results.push({
+      name: FRONTMATTER_CHECK,
+      type: "error",
+      content: openingLine.value,
+      start: openingLine.start,
+      end: openingLine.end,
+      message: {
+        zh: "frontmatter \u7F3A\u5C11\u7ED3\u675F\u5206\u9694\u7B26 ---",
+        en: "frontmatter is missing the closing delimiter ---."
+      }
+    });
+    return results;
+  }
+  const body = text6.slice(contentStart, closingStart);
+  const doc = (0, import_yaml5.parseDocument)(body, { uniqueKeys: true, prettyErrors: true });
+  if (doc.errors.length > 0) {
+    const bodyLines = body.split("\n");
+    const bodyLineOffsets = [];
+    let lineOffset = contentStart;
+    for (const bodyLine of bodyLines) {
+      bodyLineOffsets.push(lineOffset);
+      lineOffset += bodyLine.length + 1;
+    }
+    const lastLineIndex = Math.max(0, bodyLines.length - 1 - (body.endsWith("\n") ? 1 : 0));
+    const getLineIndex = /* @__PURE__ */ __name((error) => {
+      const rawLineIndex = (error.linePos?.[0]?.line ?? 1) - 1;
+      return Math.min(Math.max(rawLineIndex, 0), lastLineIndex);
+    }, "getLineIndex");
+    const blockSeqLines = /* @__PURE__ */ new Set();
+    doc.errors.forEach((error) => {
+      if (error.code === "UNEXPECTED_TOKEN" && /block-seq-ind on same line with key/i.test(error.message)) {
+        blockSeqLines.add(getLineIndex(error));
+      }
+    });
+    const reportedErrors = /* @__PURE__ */ new Set();
+    doc.errors.forEach((error) => {
+      let lineIndex = getLineIndex(error);
+      let rawLineIndex = (error.linePos?.[0]?.line ?? 1) - 1;
+      let column = error.linePos?.[0]?.col ?? null;
+      if (error.code === "MISSING_CHAR" && /Missing closing .*quote/i.test(error.message)) {
+        const quoteChar = error.message.includes('"') ? '"' : "'";
+        const quote = findUnclosedQuote(body, quoteChar);
+        if (quote) {
+          lineIndex = quote.lineIndex;
+          rawLineIndex = quote.lineIndex;
+          column = quote.column;
+        }
+      }
+      if (error.code === "BAD_INDENT" || error.code === "MISSING_CHAR") {
+        const bracketMatch = error.message.match(/end with a (\]|\})|Missing closing (\]|\})/i);
+        if (bracketMatch) {
+          const close2 = bracketMatch[1] ?? bracketMatch[2];
+          const bracket = findUnclosedBracket(body, close2 === "]" ? "[" : "{", close2);
+          if (bracket) {
+            lineIndex = bracket.lineIndex;
+            rawLineIndex = bracket.lineIndex;
+            column = bracket.column;
+          }
+        }
+      }
+      if (blockSeqLines.has(lineIndex) && error.code === "MISSING_CHAR" && /Implicit map keys need to be followed by map values/i.test(error.message)) {
+        return;
+      }
+      const pos = error.pos ?? [0, 0];
+      const errorKey = `${error.code}:${pos[0] ?? 0}`;
+      if (reportedErrors.has(errorKey)) {
+        return;
+      }
+      reportedErrors.add(errorKey);
+      const line = lineIndex + 2;
+      const isClamped = lineIndex !== rawLineIndex;
+      const location = isClamped || !column ? `\u7B2C ${line} \u884C\uFF1A` : `\u7B2C ${line} \u884C\u7B2C ${column} \u5217\uFF1A`;
+      const message = getYamlErrorMessage(error);
+      const errorLine = bodyLines[lineIndex] ?? "";
+      const start2 = bodyLineOffsets[lineIndex] ?? contentStart;
+      const end = Math.min(start2 + Math.max(errorLine.length, 1), text6.length);
+      results.push({
+        name: FRONTMATTER_CHECK,
+        type: "error",
+        content: errorLine.trim() || body.trim(),
+        start: start2,
+        end,
+        message: {
+          zh: `frontmatter ${location}${message.zh}`,
+          en: `frontmatter error at line ${line}${isClamped || !column ? "" : `, column ${column}`}: ${message.en}`
+        }
+      });
+    });
+    return results;
+  }
+  if (!doc.contents) {
+    results.push({
+      name: FRONTMATTER_CHECK,
+      type: "error",
+      content: openingLine.value,
+      start: openingLine.start,
+      end: openingLine.end,
+      message: {
+        zh: "frontmatter \u5185\u5BB9\u4E3A\u7A7A\uFF0C\u8BF7\u586B\u5199\u952E\u503C\u5BF9\u6216\u5220\u9664\u8BE5 frontmatter",
+        en: "frontmatter is empty, please fill in key-value pairs or remove it."
+      }
+    });
+    return results;
+  }
+  if (!(0, import_yaml5.isMap)(doc.contents)) {
+    const range = doc.contents.range ?? [0, 0];
+    const relStart = range[0] ?? 0;
+    const relEnd = range[1] ?? relStart + 1;
+    const start2 = contentStart + relStart;
+    const end = Math.min(contentStart + Math.max(relEnd, relStart + 1), text6.length);
+    results.push({
+      name: FRONTMATTER_CHECK,
+      type: "error",
+      content: text6.slice(start2, end).trim() || body.trim(),
+      start: start2,
+      end,
+      message: {
+        zh: "frontmatter \u9876\u5C42\u5FC5\u987B\u662F\u952E\u503C\u5BF9\u8C61\uFF08key: value\uFF09",
+        en: "frontmatter top level must be a key-value object (key: value)."
+      }
+    });
+  }
+  return results;
+}
+__name(runCheckFrontmatter, "runCheckFrontmatter");
+
 // ../checkers/src/core/check-deleted-file-reference.ts
-var import_path7 = __toESM(require("path"));
+var import_path8 = __toESM(require("path"));
 var SOURCE_TAG2 = /* @__PURE__ */ new Set(["img", "source", "video", "audio", "image"]);
 var LINK_TAG = /* @__PURE__ */ new Set(["a"]);
 function createResult2(params2) {
@@ -192893,7 +193438,7 @@ __name(createResult2, "createResult");
 function execCheckDeletedFileReference(depthNodes, opts) {
   const { content: content3, prefixPath, enableLinkCheck = true, enableResourceCheck = true, remoteDeletedPatterns = [] } = opts;
   const deletedSet = new Set(
-    opts.deletedFiles.map((deletedFile) => import_path7.default.normalize(deletedFile).replace(/\\/g, "/"))
+    opts.deletedFiles.map((deletedFile) => import_path8.default.normalize(deletedFile).replace(/\\/g, "/"))
   );
   const isDeletedRef = /* @__PURE__ */ __name((url2) => {
     if (!url2) {
@@ -192912,7 +193457,7 @@ function execCheckDeletedFileReference(depthNodes, opts) {
     if (link3.endsWith("/")) {
       link3 = link3.slice(0, -1);
     }
-    const resolved = import_path7.default.normalize(import_path7.default.join(prefixPath, decodeURI(link3))).replace(/\\/g, "/");
+    const resolved = import_path8.default.normalize(import_path8.default.join(prefixPath, decodeURI(link3))).replace(/\\/g, "/");
     const asMd = resolved.replace(/\.html$/, ".md");
     return deletedSet.has(resolved) || deletedSet.has(asMd);
   }, "isDeletedRef");
@@ -193068,7 +193613,7 @@ function execCheckDeletedFileReference(depthNodes, opts) {
 __name(execCheckDeletedFileReference, "execCheckDeletedFileReference");
 
 // src/ci/check-toc.ts
-var import_path8 = __toESM(require("path"));
+var import_path9 = __toESM(require("path"));
 
 // src/utils/output.ts
 function formatLog(output) {
@@ -193111,7 +193656,7 @@ __name(createOutputItem, "createOutputItem");
 
 // src/ci/check-toc.ts
 async function execCheckTocCi(content3, basePath, filePath, proxy) {
-  const results = await execCheckToc(content3, import_path8.default.dirname(import_path8.default.join(basePath, filePath)), proxy);
+  const results = await execCheckToc(content3, import_path9.default.dirname(import_path9.default.join(basePath, filePath)), proxy);
   return results.map((item) => {
     const output = createOutputItem({
       fileContent: content3,
@@ -193128,7 +193673,7 @@ async function execCheckTocCi(content3, basePath, filePath, proxy) {
 }
 __name(execCheckTocCi, "execCheckTocCi");
 async function execCheckMdInTocCi(basePath, filePath) {
-  const [isInToc] = await execCheckMdInToc(import_path8.default.join(basePath, filePath));
+  const [isInToc] = await execCheckMdInToc(import_path9.default.join(basePath, filePath));
   if (!isInToc) {
     const output = createOutputItem({
       filePath,
@@ -193143,8 +193688,9 @@ async function execCheckMdInTocCi(basePath, filePath) {
 __name(execCheckMdInTocCi, "execCheckMdInTocCi");
 
 // src/ci/markdownlint.ts
-async function execMarkdownlintCi(depthNodes, content3, filePath, remoteConfigUrl, proxy) {
-  const config2 = await getMarkdownlintConfig(remoteConfigUrl, proxy);
+async function execMarkdownlintCi(depthNodes, content3, filePath, remoteConfigUrl, localConfig, proxy) {
+  const remoteConfig = await getMarkdownlintConfig(remoteConfigUrl, proxy);
+  const config2 = { ...remoteConfig, ...localConfig || {} };
   const [results] = await execMarkdownlint(depthNodes, content3, config2);
   return results.map((item) => {
     const output = createOutputItem({
@@ -193163,9 +193709,9 @@ async function execMarkdownlintCi(depthNodes, content3, filePath, remoteConfigUr
 __name(execMarkdownlintCi, "execMarkdownlintCi");
 
 // src/ci/check-file-naming-consistency.ts
-var import_path9 = __toESM(require("path"));
+var import_path10 = __toESM(require("path"));
 async function execCheckFileNamingConsistencyCi(repoPath, filePath) {
-  const completedPath = import_path9.default.join(repoPath, filePath);
+  const completedPath = import_path10.default.join(repoPath, filePath);
   const [isFileNamingConsistency, similarfilePath] = await execCheckFileNamingConsistency(completedPath, DEFAULT_WHITELIST_NAMES);
   if (!isFileNamingConsistency) {
     if (!similarfilePath && filePath.includes("/zh/")) {
@@ -193204,6 +193750,25 @@ async function execCheckTagClosedCi(depthNodes, content3, filePath) {
 }
 __name(execCheckTagClosedCi, "execCheckTagClosedCi");
 
+// src/ci/check-frontmatter.ts
+async function execCheckFrontmatterCi(content3, filePath) {
+  const results = await execCheckFrontmatter(content3);
+  return results.map((item) => {
+    const output = createOutputItem({
+      fileContent: content3,
+      filePath,
+      checkType: item.name,
+      message: item.message.zh,
+      errorContent: item.content,
+      errorContentStartIndex: item.start,
+      errorContentEndIndex: item.end
+    });
+    formatLog(output);
+    return output;
+  });
+}
+__name(execCheckFrontmatterCi, "execCheckFrontmatterCi");
+
 // src/ci/check-file-naming.ts
 function execCheckFileNamingCi(filePath) {
   if (!execCheckFileNaming(filePath.split("/").pop() || "", DEFAULT_WHITELIST_NAMES)) {
@@ -193220,12 +193785,13 @@ function execCheckFileNamingCi(filePath) {
 __name(execCheckFileNamingCi, "execCheckFileNamingCi");
 
 // src/ci/check-link-validity.ts
-var import_path10 = __toESM(require("path"));
-async function execCheckLinkValidityCi(depthNodes, content3, basePath, filePath, tempWhitelist, remoteConfigUrl, disableCheckExternalUrl, disableCheckInternalUrl, disableCheckAnchor, disableCheckOnly404Status, proxy) {
-  const whiteList = await getWhitelistUrlsConfig(remoteConfigUrl, proxy);
+var import_path11 = __toESM(require("path"));
+async function execCheckLinkValidityCi(depthNodes, content3, basePath, filePath, tempWhitelist, remoteConfigUrl, localWhitelist, disableCheckExternalUrl, disableCheckInternalUrl, disableCheckAnchor, disableCheckOnly404Status, proxy) {
+  const remoteWhitelist = await getWhitelistUrlsConfig(remoteConfigUrl, proxy);
+  const whiteList = [...Array.isArray(localWhitelist) ? localWhitelist : [], ...remoteWhitelist];
   const results = await execCheckLinkValidity(depthNodes, {
     content: content3,
-    prefixPath: import_path10.default.dirname(import_path10.default.join(basePath, filePath)),
+    prefixPath: import_path11.default.dirname(import_path11.default.join(basePath, filePath)),
     whiteList,
     tempWhitelist,
     disableCheckExternalUrl,
@@ -193252,12 +193818,13 @@ async function execCheckLinkValidityCi(depthNodes, content3, basePath, filePath,
 __name(execCheckLinkValidityCi, "execCheckLinkValidityCi");
 
 // src/ci/check-resource-existence.ts
-var import_path11 = __toESM(require("path"));
-async function execCheckResourceExistenceCi(depthNodes, content3, basePath, filePath, tempWhitelist, remoteConfigUrl, disableCheckExternalUrl, disableCheckInternalUrl, disableCheckOnly404Status, inSameLevel, proxy) {
-  const whiteList = await getWhitelistUrlsConfig(remoteConfigUrl, proxy);
+var import_path12 = __toESM(require("path"));
+async function execCheckResourceExistenceCi(depthNodes, content3, basePath, filePath, tempWhitelist, remoteConfigUrl, localWhitelist, disableCheckExternalUrl, disableCheckInternalUrl, disableCheckOnly404Status, inSameLevel, proxy) {
+  const remoteWhitelist = await getWhitelistUrlsConfig(remoteConfigUrl, proxy);
+  const whiteList = [...Array.isArray(localWhitelist) ? localWhitelist : [], ...remoteWhitelist];
   const results = await execCheckResourceExistence(depthNodes, {
     content: content3,
-    prefixPath: import_path11.default.dirname(import_path11.default.join(basePath, filePath)),
+    prefixPath: import_path12.default.dirname(import_path12.default.join(basePath, filePath)),
     whiteList,
     tempWhitelist,
     disableCheckExternalUrl,
@@ -193284,8 +193851,9 @@ async function execCheckResourceExistenceCi(depthNodes, content3, basePath, file
 __name(execCheckResourceExistenceCi, "execCheckResourceExistenceCi");
 
 // src/ci/check-codespell.ts
-async function execCheckCodespellCi(depthNodes, content3, filePath, remoteConfigUrl, proxy) {
-  const whiteList = await getCodespellConfig(remoteConfigUrl, proxy);
+async function execCheckCodespellCi(depthNodes, content3, filePath, remoteConfigUrl, localWhitelist, proxy) {
+  const remoteWhitelist = await getCodespellConfig(remoteConfigUrl, proxy);
+  const whiteList = [...Array.isArray(localWhitelist) ? localWhitelist : [], ...remoteWhitelist];
   const results = await execCheckCodespell(depthNodes, whiteList, false);
   return results.map((item) => {
     const output = createOutputItem({
@@ -193304,13 +193872,13 @@ async function execCheckCodespellCi(depthNodes, content3, filePath, remoteConfig
 __name(execCheckCodespellCi, "execCheckCodespellCi");
 
 // src/ci/check-deleted-file-reference.ts
-var import_path12 = __toESM(require("path"));
+var import_path13 = __toESM(require("path"));
 var import_fs4 = __toESM(require("fs"));
 function collectDeletedDocDirs(deletedDocFiles, repoPath) {
-  const root2 = import_path12.default.normalize(repoPath).replace(/\\/g, "/");
+  const root2 = import_path13.default.normalize(repoPath).replace(/\\/g, "/");
   const dirs = /* @__PURE__ */ new Set();
   for (const deletedFile of deletedDocFiles) {
-    let dir = import_path12.default.posix.dirname(deletedFile.replace(/\\/g, "/"));
+    let dir = import_path13.default.posix.dirname(deletedFile.replace(/\\/g, "/"));
     while (dir && dir !== "." && dir !== "/") {
       const abs = `${root2}/${dir}`;
       const isEmptyDir = !import_fs4.default.existsSync(abs) || import_fs4.default.readdirSync(abs).length === 0;
@@ -193318,7 +193886,7 @@ function collectDeletedDocDirs(deletedDocFiles, repoPath) {
         break;
       }
       dirs.add(dir);
-      const parent = import_path12.default.posix.dirname(dir);
+      const parent = import_path13.default.posix.dirname(dir);
       if (parent === dir) {
         break;
       }
@@ -193366,7 +193934,7 @@ async function execCheckDeletedFileReferenceCi(opts) {
   const processDeletedRefFile = /* @__PURE__ */ __name(async (filePath) => {
     const items2 = [];
     try {
-      const completeFilePath = import_path12.default.join(repoPath, filePath);
+      const completeFilePath = import_path13.default.join(repoPath, filePath);
       const content3 = readFileByAutoDecode(completeFilePath);
       if (completeFilePath.endsWith(".md") || completeFilePath.endsWith(".mdx")) {
         const [tree, error] = MarkdownAst.createAstTree(content3, {
@@ -193378,8 +193946,8 @@ async function execCheckDeletedFileReferenceCi(opts) {
         const depthNodes = MarkdownAst.createFlatDepthNodes(tree);
         const results = execCheckDeletedFileReference(depthNodes, {
           content: content3,
-          prefixPath: import_path12.default.dirname(import_path12.default.join(repoPath, filePath)),
-          deletedFiles: deletedTargets.map((f) => import_path12.default.join(repoPath, f)),
+          prefixPath: import_path13.default.dirname(import_path13.default.join(repoPath, filePath)),
+          deletedFiles: deletedTargets.map((f) => import_path13.default.join(repoPath, f)),
           enableLinkCheck,
           enableResourceCheck,
           remoteDeletedPatterns
@@ -193424,7 +193992,8 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
 // src/docs-ci-v2.ts
 (async () => {
   const args = parseNamedArgs();
-  const repoPath = args.repoPath?.replace(/\\/g, "/");
+  const mdPathArg = args.mdPath?.replace(/\\/g, "/");
+  let repoPath = args.repoPath?.replace(/\\/g, "/") || "";
   const targetOwnerRepo = args.targetOwnerRepo;
   const targetOwnerName = args.targetOwnerName;
   const targetBranch = args.targetBranch;
@@ -193437,8 +194006,8 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
   const concurrency = Math.max(1, parseInt(args.concurrency) || 1);
   let outputJsonPath = args.outputJsonPath || "./result.json";
   let outputPath = args.outputPath || "./output.md";
-  if (!repoPath) {
-    console.error("[error]: \u8BF7\u63D0\u4F9B\u4ED3\u5E93\u5B58\u653E\u8DEF\u5F84");
+  if (!repoPath && !mdPathArg) {
+    console.error("[error]: \u8BF7\u63D0\u4F9B\u4ED3\u5E93\u5B58\u653E\u8DEF\u5F84\uFF08--repoPath\uFF09\u6216\u5355\u7BC7\u6587\u6863\u8DEF\u5F84\uFF08--mdPath\uFF09");
     return;
   }
   if (!targetOwnerRepo) {
@@ -193450,23 +194019,44 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
     import_fs5.default.writeFileSync(outputPath, `\u274C \u6587\u6863\u95E8\u7981\u672A\u901A\u8FC7\uFF01\u539F\u56E0\uFF1A\u672A\u63D0\u4F9B CI \u914D\u7F6E\u6587\u4EF6\u8DEF\u5F84`);
     return;
   }
-  if (!outputPath.endsWith(".md")) {
-    outputPath = import_path13.default.join(outputPath, "output.md");
+  let singleMdFilePath = "";
+  let singleMdRelativePath = "";
+  if (mdPathArg) {
+    singleMdFilePath = import_path14.default.resolve(repoPath || process.cwd(), mdPathArg).replace(/\\/g, "/");
+    if (!import_fs5.default.existsSync(singleMdFilePath)) {
+      console.error(`[error]: \u5355\u7BC7\u6587\u6863\u4E0D\u5B58\u5728\uFF1A${singleMdFilePath}`);
+      return;
+    }
+    if (!/\.mdx?$/i.test(singleMdFilePath)) {
+      console.error("[error]: --mdPath \u4EC5\u652F\u6301 .md/.mdx \u6587\u4EF6");
+      return;
+    }
+    if (!repoPath) {
+      repoPath = import_path14.default.dirname(singleMdFilePath);
+    }
+    singleMdRelativePath = import_path14.default.relative(repoPath, singleMdFilePath).replace(/\\/g, "/");
+    if (singleMdRelativePath.startsWith("..") || import_path14.default.isAbsolute(singleMdRelativePath)) {
+      console.error("[error]: --mdPath \u5FC5\u987B\u4F4D\u4E8E --repoPath \u6307\u5B9A\u7684\u76EE\u5F55\u5185");
+      return;
+    }
   }
-  const outputDir = import_path13.default.dirname(outputPath);
+  if (!outputPath.endsWith(".md")) {
+    outputPath = import_path14.default.join(outputPath, "output.md");
+  }
+  const outputDir = import_path14.default.dirname(outputPath);
   if (!import_fs5.default.existsSync(outputDir)) {
     import_fs5.default.mkdirSync(outputDir, { recursive: true });
   }
   if (outputJson) {
     if (!outputJsonPath.endsWith(".json")) {
-      outputJsonPath = import_path13.default.join(outputJsonPath, "result.json");
+      outputJsonPath = import_path14.default.join(outputJsonPath, "result.json");
     }
-    const outputJsonDir = import_path13.default.dirname(outputJsonPath);
+    const outputJsonDir = import_path14.default.dirname(outputJsonPath);
     if (!import_fs5.default.existsSync(outputJsonDir)) {
       import_fs5.default.mkdirSync(outputJsonDir, { recursive: true });
     }
   }
-  console.log(`\u68C0\u67E5\u76EE\u5F55: ${repoPath}`);
+  console.log(mdPathArg ? `\u68C0\u67E5\u6587\u4EF6: ${singleMdFilePath}` : `\u68C0\u67E5\u76EE\u5F55: ${repoPath}`);
   console.log(`\u76EE\u6807\u4ED3\u5E93: ${targetOwnerRepo}`);
   console.log(`\u76EE\u6807\u5206\u652F: ${targetBranch}`);
   console.log(`\u91CD\u547D\u540D\u7684 owner/name: ${targetOwnerName || "\u672A\u4F20\u53C2"}`);
@@ -193503,13 +194093,29 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
   console.log("repo \u914D\u7F6E: ");
   console.log("[\u6587\u6863\u8DEF\u5F84\u5339\u914D\u89C4\u5219]: ", repoConfig.docPath || "\u672A\u4F20\u53C2");
   console.log("[markdownlint\uFF1A\u8FDC\u7A0B markdownlint \u89C4\u5219\u914D\u7F6E]: ", repoConfig.markdownlintRemoteConfigUrl || "\u672A\u4F20\u53C2");
+  console.log(
+    "[markdownlint\uFF1A\u5185\u8054 markdownlint \u89C4\u5219\u914D\u7F6E]: ",
+    repoConfig.markdownlintConfig && Object.keys(repoConfig.markdownlintConfig).length > 0 ? "\u5DF2\u914D\u7F6E" : "\u672A\u4F20\u53C2"
+  );
   console.log("[codespell-check\uFF1A\u5355\u8BCD\u767D\u540D\u5355 - \u8FDC\u7A0B\u914D\u7F6E]: ", repoConfig.codespellCheckRemoteWhitelistUrl || "\u672A\u4F20\u53C2");
+  console.log(
+    "[codespell-check\uFF1A\u5355\u8BCD\u767D\u540D\u5355 - \u5185\u8054\u914D\u7F6E\u6570\u91CF]: ",
+    Array.isArray(repoConfig.codespellCheckLocalWhiteList) ? repoConfig.codespellCheckLocalWhiteList.length : "\u672A\u4F20\u53C2"
+  );
   console.log("[link-validity-check\uFF1A\u8FDC\u7A0B\u767D\u540D\u5355\u914D\u7F6E]: ", repoConfig.linkValidityCheckRemoteWhitelistUrl || "\u672A\u4F20\u53C2");
+  console.log(
+    "[link-validity-check\uFF1A\u5185\u8054\u767D\u540D\u5355\u6570\u91CF]: ",
+    Array.isArray(repoConfig.linkValidityCheckLocalWhiteList) ? repoConfig.linkValidityCheckLocalWhiteList.length : "\u672A\u4F20\u53C2"
+  );
   console.log("[link-validity-check\uFF1A\u7981\u7528\u5916\u90E8\u94FE\u63A5\u68C0\u67E5]: ", repoConfig.linkValidityCheckDisableExternalUrl || "\u672A\u4F20\u53C2");
   console.log("[link-validity-check\uFF1A\u7981\u7528\u5185\u90E8\u94FE\u63A5\u68C0\u67E5]: ", repoConfig.linkValidityCheckDisableInternalUrl || "\u672A\u4F20\u53C2");
   console.log("[link-validity-check\uFF1A\u7981\u7528\u68C0\u67E5\u951A\u70B9]: ", repoConfig.linkValidityCheckDisableAnchor || "\u672A\u4F20\u53C2");
   console.log("[link-validity-check\uFF1A\u7981\u7528\u68C0\u67E5\u4EC5 404 \u72B6\u6001\u7684\u94FE\u63A5]: ", repoConfig.linkValidityCheckDisableOnly404Status || "\u672A\u4F20\u53C2");
   console.log("[resource-existence-check\uFF1A\u8FDC\u7A0B\u767D\u540D\u5355\u914D\u7F6E]: ", repoConfig.resourceExistenceCheckRemoteWhitelistUrl || "\u672A\u4F20\u53C2");
+  console.log(
+    "[resource-existence-check\uFF1A\u5185\u8054\u767D\u540D\u5355\u6570\u91CF]: ",
+    Array.isArray(repoConfig.resourceExistenceCheckLocalWhiteList) ? repoConfig.resourceExistenceCheckLocalWhiteList.length : "\u672A\u4F20\u53C2"
+  );
   console.log("[resource-existence-check\uFF1A\u7981\u7528\u5916\u90E8\u94FE\u63A5\u68C0\u67E5]: ", repoConfig.resourceExistenceCheckDisableExternalUrl || "\u672A\u4F20\u53C2");
   console.log("[resource-existence-check\uFF1A\u7981\u7528\u5185\u90E8\u94FE\u63A5\u68C0\u67E5]: ", repoConfig.resourceExistenceCheckDisableInternalUrl || "\u672A\u4F20\u53C2");
   console.log("[resource-existence-check\uFF1A\u7981\u7528\u4EC5\u68C0\u67E5 404 \u8D44\u6E90\u94FE\u63A5]: ", repoConfig.resourceExistenceCheckDisableOnly404Status || "\u672A\u4F20\u53C2");
@@ -193524,7 +194130,8 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
     TAG_CLOSED_CHECK,
     FILE_NAMING_CHECK,
     FILE_NAMING_CONSISTENCY_CHECK,
-    TOC_CHECK
+    TOC_CHECK,
+    FRONTMATTER_CHECK
   ];
   console.log("");
   console.log(`\u68C0\u67E5\u9879\uFF1A`);
@@ -193535,7 +194142,9 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
     }
   });
   let changed;
-  if (checkAll) {
+  if (mdPathArg) {
+    changed = [singleMdRelativePath];
+  } else if (checkAll) {
     changed = await Cs(["**/*.md", "**/*.mdx", "**/_toc.yaml"], {
       cwd: repoPath
     });
@@ -193551,13 +194160,13 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
   const docsPathRegex = new RegExp(repoConfig.docPath);
   for (const item of changed) {
     const filePath = item.replace(/\\/g, "/");
-    if (docsPathRegex.test(filePath) && (filePath.endsWith(".md") || filePath.endsWith(".mdx") || filePath.endsWith("_toc.yaml"))) {
+    if (mdPathArg || docsPathRegex.test(filePath) && (filePath.endsWith(".md") || filePath.endsWith(".mdx") || filePath.endsWith("_toc.yaml"))) {
       checkFiles.push(filePath);
     }
     const tempFilePath = filePath.startsWith("/") ? filePath.substring(1) : filePath;
     tempLinkWhitelist.paths.add(tempFilePath);
   }
-  const deletedFiles = checkAll ? [] : getPRDeletedFiles(repoPath, targetBranch);
+  const deletedFiles = checkAll || mdPathArg ? [] : getPRDeletedFiles(repoPath, targetBranch);
   let hasDeletedDocFiles = false;
   const deletedDocFiles = [];
   for (const item of deletedFiles) {
@@ -193581,7 +194190,7 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
   const doctoolsJsonFiles = changed.map((item) => item.replace(/\\/g, "/")).filter((filePath) => filePath.startsWith(".doctools/") && filePath.endsWith(".json"));
   for (const filePath of doctoolsJsonFiles) {
     try {
-      const completeFilePath = import_path13.default.join(repoPath, filePath);
+      const completeFilePath = import_path14.default.join(repoPath, filePath);
       const content3 = readFileByAutoDecode(completeFilePath);
       JSON.parse(content3);
     } catch {
@@ -193608,7 +194217,7 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
   const processFile = /* @__PURE__ */ __name(async (filePath) => {
     const items = [];
     try {
-      const completeFilePath = import_path13.default.join(repoPath, filePath);
+      const completeFilePath = import_path14.default.join(repoPath, filePath);
       const content3 = readFileByAutoDecode(completeFilePath);
       if (completeFilePath.endsWith(".md") || completeFilePath.endsWith(".mdx")) {
         const [tree, error] = MarkdownAst.createAstTree(content3, {
@@ -193634,10 +194243,15 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
         }
         const depthNodes = MarkdownAst.createFlatDepthNodes(tree);
         if (checkItems[MARKDOWNLINT]) {
-          items.push(...await execMarkdownlintCi(depthNodes, content3, filePath, repoConfig.markdownlintRemoteConfigUrl, proxy));
+          items.push(
+            ...await execMarkdownlintCi(depthNodes, content3, filePath, repoConfig.markdownlintRemoteConfigUrl, repoConfig.markdownlintConfig, proxy)
+          );
         }
         if (checkItems[TAG_CLOSED_CHECK]) {
           items.push(...await execCheckTagClosedCi(depthNodes, content3, filePath));
+        }
+        if (checkItems[FRONTMATTER_CHECK]) {
+          items.push(...await execCheckFrontmatterCi(content3, filePath));
         }
         if (checkItems[LINK_VALIDITY_CHECK]) {
           items.push(
@@ -193648,6 +194262,7 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
               filePath,
               tempLinkWhitelist,
               repoConfig.linkValidityCheckRemoteWhitelistUrl,
+              repoConfig.linkValidityCheckLocalWhiteList,
               repoConfig.linkValidityCheckDisableExternalUrl,
               repoConfig.linkValidityCheckDisableInternalUrl,
               repoConfig.linkValidityCheckDisableAnchor,
@@ -193665,6 +194280,7 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
               filePath,
               tempLinkWhitelist,
               repoConfig.resourceExistenceCheckRemoteWhitelistUrl,
+              repoConfig.resourceExistenceCheckLocalWhiteList,
               repoConfig.resourceExistenceCheckDisableExternalUrl,
               repoConfig.resourceExistenceCheckDisableInternalUrl,
               repoConfig.resourceExistenceCheckDisableOnly404Status,
@@ -193680,7 +194296,16 @@ __name(execCheckDeletedFileReferenceCi, "execCheckDeletedFileReferenceCi");
           }
         }
         if (checkItems[CODESPELL_CHECK]) {
-          items.push(...await execCheckCodespellCi(depthNodes, content3, filePath, repoConfig.codespellCheckRemoteWhitelistUrl, proxy));
+          items.push(
+            ...await execCheckCodespellCi(
+              depthNodes,
+              content3,
+              filePath,
+              repoConfig.codespellCheckRemoteWhitelistUrl,
+              repoConfig.codespellCheckLocalWhiteList,
+              proxy
+            )
+          );
         }
         if (checkItems[FILE_NAMING_CHECK]) {
           items.push(...await execCheckFileNamingCi(filePath));
