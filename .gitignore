@@ -122,5 +122,6 @@ temp-docs
 .cache
 
 app/**/*
+content/**
 
 .env.development
