@@ -13,18 +13,6 @@ export const versions = {
       value: '24.03_LTS_SP3', 
     },
     {
-      label: '25.09',
-      value: '25.09',
-    },
-    {
-      label: '24.03 LTS SP2',
-      value: '24.03_LTS_SP2', 
-    },
-    {
-      label: '25.03',
-      value: '25.03',
-    },
-    {
       label: '24.03 LTS SP1',
       value: '24.03_LTS_SP1', 
     },
@@ -33,28 +21,48 @@ export const versions = {
       value: '22.03_LTS_SP4',
     },
     {
+      label: '25.09',
+      value: '25.09',
+      archive: true,
+    },
+    {
+      label: '24.03 LTS SP2',
+      value: '24.03_LTS_SP2', 
+      archive: true,
+    },
+    {
+      label: '25.03',
+      value: '25.03',
+      archive: true,
+    },
+    {
       label: '24.03 LTS',
       value: '24.03_LTS',
+      archive: true,
       href: '/zh/docs/24.03_LTS/docs/Releasenotes/%E6%B3%95%E5%BE%8B%E5%A3%B0%E6%98%8E.html',
     },
     {
       label: '22.03 LTS SP3',
       value: '22.03_LTS_SP3',
+      archive: true,
       href: '/zh/docs/22.03_LTS_SP3/docs/Releasenotes/%E6%B3%95%E5%BE%8B%E5%A3%B0%E6%98%8E.html',
     },
     {
       label: '20.03 LTS SP4',
       value: '20.03_LTS_SP4',
+      archive: true,
       href: '/zh/docs/20.03_LTS_SP4/docs/Releasenotes/%E6%B3%95%E5%BE%8B%E5%A3%B0%E6%98%8E.html',
     },
     {
       label: '22.03 LTS SP1',
       value: '22.03_LTS_SP1',
+      archive: true,
       href: '/zh/docs/22.03_LTS_SP1/docs/Releasenotes/%E6%B3%95%E5%BE%8B%E5%A3%B0%E6%98%8E.html',
     },
     {
       label: '24.09',
       value: '24.09',
+      archive: true,
       href: '/zh/docs/24.09/docs/Releasenotes/%E6%B3%95%E5%BE%8B%E5%A3%B0%E6%98%8E.html',
     },
     {
@@ -144,18 +152,6 @@ export const versions = {
       value: '24.03_LTS_SP3', 
     },
     {
-      label: '25.09',
-      value: '25.09',
-    },
-    {
-      label: '24.03 LTS SP2',
-      value: '24.03_LTS_SP2', 
-    },
-    {
-      label: '25.03',
-      value: '25.03',
-    },
-    {
       label: '24.03 LTS SP1',
       value: '24.03_LTS_SP1', 
     },
@@ -164,28 +160,48 @@ export const versions = {
       value: '22.03_LTS_SP4',
     },
     {
+      label: '25.09',
+      value: '25.09',
+      archive: true,
+    },
+    {
+      label: '24.03 LTS SP2',
+      value: '24.03_LTS_SP2', 
+      archive: true,
+    },
+    {
+      label: '25.03',
+      value: '25.03',
+      archive: true,
+    },
+    {
       label: '24.03 LTS',
       value: '24.03_LTS',
+      archive: true,
       href: '/en/docs/24.03_LTS/docs/Releasenotes/terms-of-use.html',
     },
     {
       label: '22.03 LTS SP3',
       value: '22.03_LTS_SP3',
+      archive: true,
       href: '/en/docs/22.03_LTS_SP3/docs/Releasenotes/terms-of-use.html',
     },
     {
       label: '20.03 LTS SP4',
       value: '20.03_LTS_SP4',
+      archive: true,
       href: '/en/docs/20.03_LTS_SP4/docs/Releasenotes/terms-of-use.html',
     },
     {
       label: '22.03 LTS SP1',
       value: '22.03_LTS_SP1',
+      archive: true,
       href: '/en/docs/22.03_LTS_SP1/docs/Releasenotes/terms-of-use.html',
     },
     {
       label: '24.09',
       value: '24.09',
+      archive: true,
       href: '/en/docs/24.09/docs/Releasenotes/terms-of-use.html',
     },
     {
