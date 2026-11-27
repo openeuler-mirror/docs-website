@@ -92,7 +92,7 @@ const onClickItem = async (href: string) => {
     <OIcon class="icon"><IconChevronDown /></OIcon>
   </div>
 
-  <ODialog v-model:visible="showDlg" :phone-half-full="true" class="docs-type-dialog">
+  <ODialog v-model:visible="showDlg" class="docs-type-dialog" phone-half-full>
     <template #header>
       <div class="title-header">
         <p class="title">{{ t('home.selectScenarioOrTool') }}</p>
@@ -151,8 +151,13 @@ const onClickItem = async (href: string) => {
 <style lang="scss" scoped>
 .doc-type-mb {
   display: inline-flex;
-  margin-left: 8px;
-  @include h3;
+  font-size: 14px;
+  line-height: 22px;
+
+  .text {
+    max-width: 50vw;
+    @include text-truncate(1);
+  }
 }
 
 .icon {
@@ -175,6 +180,7 @@ const onClickItem = async (href: string) => {
 }
 
 .doc-item-active-mb {
+  font-weight: 600;
   color: var(--o-color-primary1);
   background-color: var(--o-color-control3-light);
 }

@@ -41,7 +41,7 @@ const useSelect = (selector: string) => {
     if (ele) {
       ele.addEventListener('mousedown', mouseDown);
       ele.addEventListener('mouseup', mouseUp);
-      const scrollWrapper = document.querySelector('#app > .o-scroller > .o-scroller-container') as HTMLElement;
+      const scrollWrapper = document.querySelector('.ly-main > .o-scroller > .o-scroller-container') as HTMLElement;
       if (scrollWrapper) {
         scrollWrapper.addEventListener('scroll', scroll);
       }
@@ -61,7 +61,7 @@ const useSelect = (selector: string) => {
     if (!ele) return;
     ele?.removeEventListener('mousedown', mouseDown);
     ele?.removeEventListener('mouseup', mouseUp);
-    const scrollWrapper = document.querySelector('#app > .o-scroller > .o-scroller-container');
+    const scrollWrapper = document.querySelector('.ly-main > .o-scroller > .o-scroller-container');
     if (scrollWrapper) {
       scrollWrapper.removeEventListener('scroll', scroll);
     }

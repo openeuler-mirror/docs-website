@@ -61,13 +61,12 @@ const resetVersion = () => {
 
 <template>
   <div class="version-wrap" @click="versionVisible = true">
-    <span class="version-title">{{ t('docs.version') }}</span>
     <span class="version-text">{{ version.replace(/_/g, ' ') }}</span>
     <OIcon class="icon"><IconChevronDown /></OIcon>
   </div>
 
   <!-- 移动端版本弹窗 -->
-  <ODialog v-model:visible="versionVisible" :phone-half-full="true" class="docs-version-dialog">
+  <ODialog v-model:visible="versionVisible" class="docs-version-dialog">
     <template #header>
       <div class="title-header">
         <p class="title">{{ t('docs.versionFilter') }}</p>
@@ -89,11 +88,13 @@ const resetVersion = () => {
         </ORadio>
       </ORadioGroup>
     </div>
-    <div class="btn">
-      <OButton color="normal" variant="text" size="large" @click="resetVersion">{{ t('docs.resetTitle') }}</OButton>
-      <ODivider class="divider-btn" direction="v" />
-      <OButton color="normal" variant="text" size="large" @click="confirmVersion">{{ t('docs.confirmTitle') }}</OButton>
-    </div>
+    <template #footer>
+      <div class="btn">
+        <OButton color="normal" variant="text" size="large" @click="resetVersion">{{ t('docs.resetTitle') }}</OButton>
+        <ODivider class="divider-btn" direction="v" />
+        <OButton color="normal" variant="text" size="large" @click="confirmVersion">{{ t('docs.confirmTitle') }}</OButton>
+      </div>
+    </template>
   </ODialog>
 </template>
 
@@ -122,7 +123,7 @@ const resetVersion = () => {
 
 .version-text {
   @include text1;
-  margin-right: 8px;
+  margin-right: 4px;
 }
 
 .version-title-mb {
@@ -140,7 +141,7 @@ const resetVersion = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 16px;
+
   .o-btn {
     --btn-bg-color-hover: none;
     --btn-bg-color-active: none;

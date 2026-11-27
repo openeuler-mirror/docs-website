@@ -25,7 +25,7 @@ import { useNodeStore } from '@/stores/node';
 import { useFeedbackDocStore } from '@/stores/feedback';
 
 const { t, locale } = useLocale();
-const { isPhone, gtPhone } = useScreen();
+const { lePadV } = useScreen();
 const nodeStore = useNodeStore();
 const feedbackDocStore = useFeedbackDocStore();
 
@@ -181,7 +181,7 @@ const listenScroll = () => {
 };
 
 onMounted(() => {
-  oscrollerDom.value = document.querySelector('#app > .o-scroller > .o-scroller-container');
+  oscrollerDom.value = document.querySelector('.ly-main > .o-scroller > .o-scroller-container');
   oscrollerDom.value?.addEventListener('scroll', listenScroll);
 });
 
@@ -191,7 +191,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="gtPhone" class="feedback">
+  <div v-if="!lePadV" class="feedback">
     <div v-if="nodeStore.currentNode" class="bug-box" @click="docBugVisible = true">
       <div class="bug-text">{{ t('feedback.bugCatching') }}</div>
     </div>
@@ -205,6 +205,7 @@ onUnmounted(() => {
           v-model:feedback="feedbackDocStore.feedback"
           :submit-data="feedbackDocStore.submitRate"
           :submit-issue="feedbackDocStore.submitIssue"
+          position="left"
           @close="feedbackDocStore.reset"
         />
 
@@ -254,7 +255,7 @@ onUnmounted(() => {
       </div>
     </div>
   </div>
-  <div v-if="isPhone" class="feedback-mb feedback">
+  <div v-else class="feedback-mb feedback">
     <div class="feedback-wrap-mb">
       <div ref="scoreMbRef" id="feedbackMb" class="tips">
         <OIcon><IconTips /></OIcon>
@@ -336,7 +337,7 @@ onUnmounted(() => {
 }
 .feedback {
   position: fixed;
-  bottom: 220px;
+  bottom: 40px;
   right: max(calc(64px + (var(--vw100) - 1920px) / 2), 64px);
   z-index: 10;
   height: 280px;
@@ -395,8 +396,13 @@ onUnmounted(() => {
   flex-direction: column;
   position: relative;
 }
+
+.dark-box {
+  border: 1px solid var(--o-color-control4);
+}
+
 .dark-nav {
-  border: 1px solid var(--o-color-control4-light);
+  border: 1px solid var(--o-color-control4);
 }
 
 .container {
@@ -493,6 +499,12 @@ onUnmounted(() => {
 
   .popup-issueback-en {
     width: 332px;
+  }
+}
+
+@include in-dark {
+  :deep(.o-popup-wrap) {
+    border: 1px solid var(--o-color-control4);
   }
 }
 
@@ -638,6 +650,12 @@ onUnmounted(() => {
     --btn-padding: 0 50px;
     --btn-color: var(--o-color-info1);
     font-weight: 500;
+  }
+}
+
+@include in-dark {
+  #feedbackMb {
+    border: 1px solid var(--o-color-control4);
   }
 }
 </style>

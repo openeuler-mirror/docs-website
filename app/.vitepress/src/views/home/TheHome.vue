@@ -275,6 +275,7 @@ const getBannerCardBg = (item: HomeBannerItemT) => {
   background-position: top -80px right 50%;
   background-repeat: no-repeat;
   background-size: 100% auto;
+  background-color: var(--o-color-fill1);
 
   &.dark {
     background-image: url('@/assets/category/home/home-banner-dark.png');

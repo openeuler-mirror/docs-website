@@ -12,13 +12,10 @@ import '@opensig/opendesign/es/theme/openeuler/index.scss';
 import '@opendesign-plus/components/styles';
 import '@opensig/opendesign-token/themes/e.light.token.css';
 import '@opensig/opendesign-token/themes/e.dark.token.css';
-import '@/assets/style/markdown.scss';
 import '@/assets/style/global.scss';
 import '@/assets/style/element-plus/index.scss';
 
 import VueDOMPurifyHTML from 'vue-dompurify-html';
-import MarkdownTitle from '@/components/markdown/MarkdownTitle.vue';
-import MarkdownImage from '@/components/markdown/MarkdownImage.vue';
 
 import { initOpenDesignAnalytics } from '@opendesign-plus/plugins/analytics';
 import { BAIDU_HM, COOKIE_KEY_EN } from '@/config/data';
@@ -74,9 +71,5 @@ export default {
           });
       },
     });
-
-    // 注册组件
-    app.component('MarkdownTitle', MarkdownTitle);
-    app.component('MarkdownImage', MarkdownImage);
   },
 };

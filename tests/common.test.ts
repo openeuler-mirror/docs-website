@@ -95,7 +95,7 @@ describe('scrollToTop', () => {
 
   it('执行即时滚动（smooth=false）', () => {
     document.body.innerHTML = `<div id="app"><div class="o-scroller"><div class="o-scroller-container"></div></div></div>`;
-    const dom = document.querySelector('#app > .o-scroller > .o-scroller-container') as HTMLElement;
+    const dom = document.querySelector('.ly-main > .o-scroller > .o-scroller-container') as HTMLElement;
     const scrollToFn = vi.fn();
     dom.scrollTo = scrollToFn as any;
     scrollToTop(100, false, false);
@@ -104,7 +104,7 @@ describe('scrollToTop', () => {
 
   it('执行平滑滚动（smooth=true）', () => {
     document.body.innerHTML = `<div id="app"><div class="o-scroller"><div class="o-scroller-container"></div></div></div>`;
-    const dom = document.querySelector('#app > .o-scroller > .o-scroller-container') as HTMLElement;
+    const dom = document.querySelector('.ly-main > .o-scroller > .o-scroller-container') as HTMLElement;
     const scrollToFn = vi.fn();
     dom.scrollTo = scrollToFn as any;
     scrollToTop(0, true);
@@ -114,7 +114,7 @@ describe('scrollToTop', () => {
   it('disableScrollEvent=true 时禁用再恢复滚动事件', () => {
     vi.useFakeTimers();
     document.body.innerHTML = `<div id="app"><div class="o-scroller"><div class="o-scroller-container"></div></div></div>`;
-    const dom = document.querySelector('#app > .o-scroller > .o-scroller-container') as HTMLElement;
+    const dom = document.querySelector('.ly-main > .o-scroller > .o-scroller-container') as HTMLElement;
     dom.scrollTo = vi.fn() as any;
 
     // 先调用 scrollToTop 注册 stopper，再添加 handler（stopper 必须先于 handler 注册）

@@ -1,27 +1,49 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { useData, useRouter } from 'vitepress';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useData, useRoute, useRouter } from 'vitepress';
 import { isClient } from '@opensig/opendesign';
-
-import DocPagination from '@/components/doc/DocPagination.vue';
-import DocViewSource from '@/components/doc/DocViewSource.vue';
+import { OArticle } from '@opendesign-plus/components';
 
 import { type DocMenuNodeT } from '@/utils/tree';
-import { getDomId } from '@/utils/common';
+import { getDomId, getSourceUrl } from '@/utils/common';
 import { getOffsetTop, getScrollRemainingBottom } from '@/utils/element';
 import { useViewStore } from '@/stores/view';
 import { useNodeStore } from '@/stores/node';
+import { useAppearance } from '@/stores/common';
+import { useLocale } from '@/composables/useLocale';
+
+import titleBgLight from '@/assets/category/docs/title-bg-light.png';
+import titleBgDark from '@/assets/category/docs/title-bg-dark.png';
 
 const emits = defineEmits<{
   (evt: 'update-menu-expaned'): void;
   (evt: 'change-anchor', value: string): void;
-  (evt: 'page-change', type: 'prev' | 'next'): void;
+  (evt: 'navigate', type: 'prev' | 'next'): void;
   (evt: 'click-hash-link'): void;
 }>();
 
 const viewStore = useViewStore();
 const nodeStore = useNodeStore();
 const router = useRouter();
+const route = useRoute();
+const appearanceStore = useAppearance()
+
+const sourceUrl = ref('');
+const isDark = computed(() => appearanceStore.theme === 'dark');
+const titleBg = computed(() => isDark.value ? titleBgDark : titleBgLight);
+
+watch(
+  () => route.path,
+  () => {
+    if (isClient) {
+      sourceUrl.value = getSourceUrl(nodeStore.pageNode);
+    }
+  }
+);
+
+onMounted(() => {
+  sourceUrl.value = getSourceUrl(nodeStore.pageNode);
+});
 
 // -------------------- 菜单更新锚点选中 --------------------
 let scrollUpdateAnchorTimer: NodeJS.Timeout | null;
@@ -36,7 +58,7 @@ const onScrollUpdateAnchor = (_: any, flag = false) => {
     return;
   }
 
-  const scrollContainer = document.querySelector<HTMLElement>('#app > .o-scroller > .o-scroller-container');
+  const scrollContainer = document.querySelector<HTMLElement>('.ly-main > .o-scroller > .o-scroller-container');
   if (!scrollContainer) {
     return;
   }
@@ -121,12 +143,12 @@ const onScrollUpdateAnchor = (_: any, flag = false) => {
 };
 
 onMounted(() => {
-  const scrollContainer = document.querySelector<HTMLElement>('#app > .o-scroller > .o-scroller-container');
+  const scrollContainer = document.querySelector<HTMLElement>('.ly-main > .o-scroller > .o-scroller-container');
   scrollContainer?.addEventListener('scroll', onScrollUpdateAnchor);
 });
 
 onUnmounted(() => {
-  const scrollContainer = document.querySelector<HTMLElement>('#app > .o-scroller > .o-scroller-container');
+  const scrollContainer = document.querySelector<HTMLElement>('.ly-main > .o-scroller > .o-scroller-container');
   scrollContainer?.removeEventListener('scroll', onScrollUpdateAnchor);
 });
 
@@ -183,26 +205,85 @@ router.onBeforeRouteChange = (to) => {
   }
   return true;
 };
+
+// -------------------- 上一篇 / 下一篇 --------------------
+const { t } = useLocale();
+
+const getPageNodes = (node: DocMenuNodeT): DocMenuNodeT[] => {
+  const result: DocMenuNodeT[] = [];
+  if (node.type === 'page') {
+    result.push(node);
+  }
+
+  node.children.forEach((item) => {
+    result.push(...getPageNodes(item));
+  });
+
+  return result;
+};
+
+const allPageNodes = computed(() => {
+  return nodeStore.manualNode ? getPageNodes(nodeStore.manualNode) : [];
+});
+
+const pagination = computed(() => {
+  const idx = allPageNodes.value.findIndex((item) => item.id === nodeStore.pageNode?.id);
+  const prev = allPageNodes.value[idx - 1];
+  const next = allPageNodes.value[idx + 1];
+  return {
+    prev: prev?.href && prev?.label ? { title: prev.label, url: prev.href } : null,
+    next: next?.href && next?.label ? { title: next.label, url: next.href } : null,
+  };
+});
+
+const onNavigate = (type: 'prev' | 'next') => {
+  emits('navigate', type);
+};
 </script>
 
 <template>
   <div ref="docBody" class="doc-body">
-    <Content class="markdown-body" @click="onClickContent" />
-    <DocViewSource />
-    <ClientOnly>
-      <DocPagination :node="nodeStore.manualNode ? [nodeStore.manualNode] : []" @page-change="(type) => emits('page-change', type)" />
-    </ClientOnly>
+    <OArticle
+      type="doc"
+      :title="nodeStore.pageNode?.label ?? ''"
+      :header-bg="titleBg"
+      :source-url="sourceUrl"
+      :prev="pagination.prev"
+      :next="pagination.next"
+      :prev-label="t('docs.previous')"
+      :next-label="t('docs.next')"
+      enable-copy-link
+      @navigate="onNavigate"
+    >
+      <Content @click="onClickContent" />
+    </OArticle>
   </div>
 </template>
 
 <style lang="scss" scoped>
 .doc-body {
   position: relative;
-  min-height: calc(100vh - var(--layout-header-height) - var(--layout-doc-padding-top) - var(--layout-doc-padding-bottom) - 48px);
-  padding: var(--layout-doc-content-padding);
+  flex: 1;
   border-radius: var(--o-radius-xs);
   background: var(--o-color-fill2);
   display: flex;
   flex-direction: column;
+
+  // 正文不满一屏时逐级撑满，翻页器贴底
+  :deep(.o-article) {
+    flex: 1;
+  }
+
+  :deep(.o-article__content),
+  :deep(.o-markdown),
+  :deep(.o-markdown-content) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+
+  :deep(.o-article-pagination) {
+    margin-top: auto;
+  }
 }
 </style>

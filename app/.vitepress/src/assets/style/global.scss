@@ -9,13 +9,75 @@ html {
 
   --el-box-shadow-light: var(--o-shadow-2);
   --el-color-primary: var(--o-color-primary1) !important;
+
+  --o-gap-4px: 4px;
+  --o-gap-8px: 8px;
+  --o-gap-12px: 12px;
+  --o-gap-16px: 16px;
+  --o-gap-24px: 24px;
+  --o-gap-32px: 32px;
+  --o-gap-40px: 40px;
+  --o-gap-48px: 48px;
+  --o-gap-64px: 64px;
+  --o-gap-72px: 72px;
+
+  @include respond('<=laptop') {
+    --o-gap-4px: 4px;
+    --o-gap-8px: 8px;
+    --o-gap-12px: 8px;
+    --o-gap-16px: 12px;
+    --o-gap-24px: 16px;
+    --o-gap-32px: 24px;
+    --o-gap-40px: 24px;
+    --o-gap-48px: 40px;
+    --o-gap-64px: 48px;
+    --o-gap-72px: 56px;
+  }
+
+  @include respond('<=pad') {
+    --o-gap-4px: 4px;
+    --o-gap-8px: 8px;
+    --o-gap-12px: 8px;
+    --o-gap-16px: 8px;
+    --o-gap-24px: 12px;
+    --o-gap-32px: 16px;
+    --o-gap-40px: 16px;
+    --o-gap-48px: 24px;
+    --o-gap-64px: 32px;
+    --o-gap-72px: 40px;
+  }
+
+  @include respond('<=pad_v') {
+    --o-gap-4px: 4px;
+    --o-gap-8px: 8px;
+    --o-gap-12px: 8px;
+    --o-gap-16px: 8px;
+    --o-gap-24px: 12px;
+    --o-gap-32px: 12px;
+    --o-gap-40px: 12px;
+    --o-gap-48px: 16px;
+    --o-gap-64px: 24px;
+    --o-gap-72px: 32px;
+  }
+
+  @include respond('phone') {
+    --o-gap-4px: 4px;
+    --o-gap-8px: 8px;
+    --o-gap-12px: 8px;
+    --o-gap-16px: 8px;
+    --o-gap-24px: 12px;
+    --o-gap-32px: 12px;
+    --o-gap-40px: 12px;
+    --o-gap-48px: 16px;
+    --o-gap-64px: 24px;
+    --o-gap-72px: 32px;
+  }
 }
 
 .o-icon {
   svg {
     width: 1em;
     height: 1em;
-    fill: currentColor;
   }
 }
 

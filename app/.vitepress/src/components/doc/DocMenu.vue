@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { type PropType } from 'vue';
+import { computed, type PropType } from 'vue';
 import { useVModel } from '@vueuse/core';
-import { OScroller, OMenu, isArray } from '@opensig/opendesign';
+import { OButton, OIcon, OScroller, OMenu, isArray } from '@opensig/opendesign';
 
 import RecursionMenu from '@/components/menu/RecursionMenu.vue';
 import RecursionMenuItem from '@/components/menu/RecursionMenuItem.vue';
+
+import IconDocMenu from '~icons/app/icon-doc-menu-left.svg';
+import IconMenuExpand from '~icons/app/icon-menu-expand.svg';
 
 import { getNodeHrefSafely, type DocMenuNodeT } from '@/utils/tree';
 import { getDomId } from '@/utils/common';
@@ -52,6 +55,28 @@ const emits = defineEmits<{
 const menuValue = useVModel(props, 'modelValue', emits);
 const expanded = useVModel(props, 'expanded', emits);
 
+// ================ 一键展开/收起 ================
+// 收集全部可展开节点 id
+const allExpandIds = computed(() => {
+  const ids: string[] = [];
+  const walk = (node: DocMenuNodeT) => {
+    if (isArray(node.children) && node.children.length > 0) {
+      ids.push(node.id);
+      node.children.forEach(walk);
+    }
+  };
+  if (props.items.length > 0) {
+    walk(props.items[0]);
+  }
+  return ids;
+});
+
+const isAllExpanded = computed(() => allExpandIds.value.length > 0 && allExpandIds.value.every((id) => expanded.value.includes(id)));
+
+const toggleAllExpanded = () => {
+  expanded.value = isAllExpanded.value ? [] : allExpandIds.value;
+};
+
 // ================埋点================
 const reportTocNodePath = (node: DocMenuNodeT) => {
   let _node = node as DocMenuNodeT | null;
@@ -82,11 +107,18 @@ const reportTocNodePath = (node: DocMenuNodeT) => {
     <OScroller id="menuScrollDom" show-type="hover" size="small" disabled-x>
       <RecursionMenu v-if="recursion" v-model="menuValue" v-model:expanded="expanded" :default-expanded="defaultExpanded">
         <template v-if="items.length > 0">
-          <div class="menu-title">{{ items[0].label }}</div>
+          <div class="menu-title">
+            <OIcon class="title-icon"><IconDocMenu /></OIcon>
+            <span class="title-text">{{ items[0].label }}</span>
+            <OButton variant="text" size="medium" class="fold-button" @click="toggleAllExpanded">
+              <template #icon>
+                <IconMenuExpand />
+              </template>
+            </OButton>
+          </div>
           <!-- 手册只有一篇文章且和手册名相同 -->
           <template v-if="items[0].children.length === 1 && items[0].children[0].label === items[0].label">
             <RecursionMenuItem
-              class="menu-content"
               v-for="item in items[0].children[0].children"
               :key="item.id"
               :node="item"
@@ -94,7 +126,7 @@ const reportTocNodePath = (node: DocMenuNodeT) => {
             />
           </template>
           <template v-else>
-            <RecursionMenuItem class="menu-content" v-for="item in items[0].children" :key="item.id" :node="item" @click="(el) => emits('click', el)" />
+            <RecursionMenuItem v-for="item in items[0].children" :key="item.id" :node="item" @click="(el) => emits('click', el)" />
           </template>
         </template>
       </RecursionMenu>
@@ -171,38 +203,65 @@ const reportTocNodePath = (node: DocMenuNodeT) => {
 
   .o-scroller {
     height: 100%;
-    padding-right: 20px;
+    margin-right: -14px;
+    padding-right: 14px;
+
+    @include respond('<=laptop') {
+      margin-right: -12px;
+      padding-right: 12px;
+    }
+
+    @include respond('phone') {
+      margin-right: -8px;
+      padding-right: 8px;
+    }
+
+    // flex item 默认 min-width:auto 会被长标题菜单项撑开，需允许收缩以跟随 sider 宽度
+    :deep(.o-scroller-container) {
+      min-width: 0;
+    }
   }
 
   .menu-title {
     --menu-padding-v: 0;
     --menu-padding-h: 0;
-    font-weight: 500;
-    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    margin-bottom: var(--o-gap-12px);
     cursor: auto;
-    @include text-truncate(1);
-    @include text2;
+    @include text1;
+
+    .title-icon {
+      flex-shrink: 0;
+      font-size: 24px;
+      color: var(--o-color-info1);
+    }
+
+    .title-text {
+      flex: 1;
+      min-width: 0;
+      margin-left: -8px;
+      @include text-truncate(1);
+    }
+
+    .fold-button {
+      flex-shrink: 0;
+    }
 
     @include hover {
       --menu-item-bg-color-hover: transparent;
     }
-
-    @include respond('<=laptop') {
-      margin-bottom: 12px;
-    }
   }
-
-  .menu-content {
-    margin-left: 8px;
-  }
-
+  
   .chapter-menu {
-    width: 272px;
+    // 宽度跟随父容器（sider 拖拽调宽后菜单内容联动）
+    width: 100%;
     --menu-padding-v: 8px;
     --menu-padding-h: 4px;
 
     @include respond('<=laptop') {
-      width: 207px;
       --menu-padding-v: 5px;
     }
 

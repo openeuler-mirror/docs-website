@@ -8,6 +8,7 @@
     "dev:toc": "node scripts/gen-toc.js",
     "dev:app": "node scripts/fetch-footer-json.js && vitepress dev app",
     "build": "node scripts/change-robots-txt-domain.js && node scripts/build.js $VERSION",
+    "build:debug": "set DEBUG=true && vitepress build app",
     "postbuild": "node scripts/append-llms.js && node scripts/gen-sitemap-index.js",
     "preview": "vitepress preview app",
     "format": "prettier --write app/.vitepress/src/",
@@ -25,11 +26,12 @@
     }
   },
   "dependencies": {
-    "@opendesign-plus/components": "0.0.1-rc.100",
+    "@opendesign-plus/components": "0.0.1-rc.117",
     "@opendesign-plus/composables": "0.0.1-rc.10",
     "@opendesign-plus/plugins": "0.0.1-rc.1",
     "@opendesign-plus/utils": "0.0.1-rc.9",
-    "@opensig/opendesign": "1.2.7-sp2",
+    "@opensig/opendesign": "1.2.7-sp3",
+    "@opendesign-plus/styles": "0.0.1-rc.6",
     "@opensig/opendesign-token": "0.0.11",
     "@vueuse/core": "14.3.0",
     "axios": "1.20.0",

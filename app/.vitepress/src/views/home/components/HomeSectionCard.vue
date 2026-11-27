@@ -94,6 +94,10 @@ onMounted(() => {
   @include respond('<=laptop') {
     font-size: 32px;
   }
+
+  :deep(svg) {
+    fill: currentColor;
+  }
 }
 
 .section-title {

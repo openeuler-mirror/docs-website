@@ -61,7 +61,7 @@ const goToPage = (href: string) => {
 </script>
 
 <template>
-  <div class="breadcrumb">
+  <div class="breadcrumb" :class="{ docs: !viewStore.isOverview }">
     <OBreadcrumb>
       <template #separator>
         <OIcon> <IconChevronRight /> </OIcon>
@@ -84,9 +84,13 @@ const goToPage = (href: string) => {
 <style lang="scss" scoped>
 .breadcrumb {
   height: 24px;
-  margin-bottom: 24px;
+  margin-bottom: 12px;
   @include respond('<=laptop') {
     height: 18px;
   }
+}
+
+.breadcrumb.docs {
+  padding-left: var(--o-gap-16px);
 }
 </style>

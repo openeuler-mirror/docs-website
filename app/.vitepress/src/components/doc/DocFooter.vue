@@ -5,8 +5,10 @@ import { OFooter } from '@opendesign-plus/components';
 
 import { useFooterData } from '@/composables/useFooterData';
 import { getYearByOffset } from '@/utils/common';
+import { useViewStore } from '@/stores/view';
 
 const { footerData } = useFooterData();
+const viewStore = useViewStore();
 
 const baseUrl = import.meta.env.VITE_MAIN_DOMAIN_URL;
 
@@ -27,9 +29,12 @@ const footerOption = computed(() => ({
 </script>
 
 <template>
-  <OFooter simple :footer-option="footerOption" />
+  <OFooter :class="{ 'doc-footer-padding': !viewStore.isOverview }" simple :footer-option="footerOption" />
 </template>
 
 <style lang="scss" scoped>
-
+.doc-footer-padding {
+  padding-left: var(--o-gap-16px);
+  padding-right: var(--o-gap-16px);
+}
 </style>

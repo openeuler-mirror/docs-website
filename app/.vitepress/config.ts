@@ -199,26 +199,6 @@ export default defineConfig({
         return escapedContent;
       };
 
-      // 标题处理
-      md.renderer.rules.heading_open = function (tokens, idx, options, _, self) {
-        const aIndex = tokens[idx].attrIndex('id');
-        const id = tokens[idx].attrs?.[aIndex]?.[1];
-        const tag = tokens[idx].tag;
-        const render = self.renderToken(tokens, idx, options);
-        return `${render}${tag === 'h1' || tag === 'h2' ? `<MarkdownTitle title-id="${id || ''}">` : ''}`;
-      };
-
-      md.renderer.rules.heading_close = function (tokens, idx, options, _, self) {
-        const tag = tokens[idx].tag;
-        return `${tag === 'h1' || tag === 'h2' ? '</MarkdownTitle>' : ''}${self.renderToken(tokens, idx, options)}`;
-      };
-
-      // 图片
-      const imageRender = md.renderer.rules.image;
-      md.renderer.rules.image = (...args) => {
-        return `<MarkdownImage>${imageRender!!(...args)}</MarkdownImage>`;
-      };
-
       // 处理文档里写的html标签
       const defaultHtmlBlockRender = md.renderer.rules.html_block;
       md.renderer.rules.html_block = (tokens, idx, options, env, self) => {
@@ -227,12 +207,7 @@ export default defineConfig({
           .replace(/<a([^>]*?)href\s*=\s*['"](?!(?:https?:)?\/\/)([^'"]+)\.md(#.*?)?['"]([^>]*?)>/gi, '<a$1href="$2.html$3"$4>')
           .replace(/<video(?![^>]*\bcontrols\b)([^>]*)>/gi, '<video$1 controls>');
 
-        const renderContent = defaultHtmlBlockRender!!(tokens, idx, options, env, self);
-        if (renderContent.includes('<img')) {
-          return renderContent.replace(/(<img\s[^>]*>\s*<\/img>|<img\s[^>]*\/?>)/gi, '<MarkdownImage>$1</MarkdownImage>');
-        }
-
-        return renderContent;
+        return defaultHtmlBlockRender!!(tokens, idx, options, env, self);
       };
 
       const defaultHtmlInlineRender = md.renderer.rules.html_inline;
@@ -242,12 +217,7 @@ export default defineConfig({
           .replace(/<a([^>]*?)href\s*=\s*['"](?!(?:https?:)?\/\/)([^'"]+)\.md(#.*?)?['"]([^>]*?)>/gi, '<a$1href="$2.html$3"$4>')
           .replace(/<video(?![^>]*\bcontrols\b)([^>]*)>/gi, '<video$1 controls>');
 
-        const renderContent = defaultHtmlInlineRender!!(tokens, idx, options, env, self);
-        if (renderContent.includes('<img')) {
-          return `<MarkdownImage>${renderContent}</MarkdownImage>`;
-        }
-
-        return renderContent;
+        return defaultHtmlInlineRender!!(tokens, idx, options, env, self);
       };
     },
   },
