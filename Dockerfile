@@ -31,9 +31,10 @@ COPY --from=Builder /home/openeuler/docs/app/.vitepress/dist /usr/share/nginx/ww
 COPY ./deploy/monitor.sh ./deploy/entrypoint.sh /etc/nginx/
 COPY --from=Builder /home/openeuler/docs/deploy/nginx/nginx.conf /etc/nginx/nginx.conf.template
 
-RUN sed -i "s|repo.openeuler.org|mirrors.nju.edu.cn/openeuler|g" /etc/yum.repos.d/openEuler.repo \
+RUN sed -i "s|repo.openeuler.org|mirrors.huaweicloud.com/openeuler|g" /etc/yum.repos.d/openEuler.repo \
     && sed -i '/metalink/d' /etc/yum.repos.d/openEuler.repo \
     && sed -i '/metadata_expire/d' /etc/yum.repos.d/openEuler.repo \
+    && yum clean all \
     && yum update -y \
     && yum install -y findutils passwd shadow pcre-devel net-tools libmaxminddb libmaxminddb-devel \
     && find /usr/share/nginx/www -type d -print0| xargs -0 chmod 500 \
