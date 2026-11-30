@@ -155,7 +155,7 @@ const reportDocTypeClick = () => {
   max-width: 240px;
   margin-right: 8px;
   color: var(--o-color-info1);
-  font-weight: 500;
+  font-weight: 600;
   @include text-truncate(1);
   @include text2;
 
@@ -202,6 +202,7 @@ const reportDocTypeClick = () => {
 }
 
 .doc-type-dropdown-active {
+  font-weight: 600;
   color: var(--o-color-primary1);
   background-color: var(--o-color-control3-light);
   @include hover {

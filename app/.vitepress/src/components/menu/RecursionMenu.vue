@@ -32,15 +32,7 @@ const expanded = useVModel(props, 'expanded', emits);
 
 <style lang="scss" scoped>
 .recursion-menu {
-  --menu-width: 272px;
-  --menu-padding-v: 8px;
-  --menu-padding-h: 8px;
-  --menu-secondary-padding-v: 8px;
-  --menu-secondary-padding-h: 8px;
-  --menu-selected-gap-v: 0px;
-
-  @include respond('<=laptop') {
-    --menu-width: 207px;
-  }
+  // 宽度跟随父容器（sider 拖拽调宽后菜单内容联动）
+  --menu-width: 100%;
 }
 </style>

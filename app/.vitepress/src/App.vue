@@ -77,7 +77,7 @@ if (inBrowser) {
       data.type = 'homePage';
     } else if (target.classList.contains('o-breadcrumb-item-label')) {
       data.type = 'breadcrumb';
-    } else if (target.parentElement?.classList.contains('doc-footer-content')) {
+    } else if (target.parentElement?.classList.contains('o-md-pagination__main')) {
       data.type = 'pageChange';
     }
 
@@ -89,13 +89,13 @@ if (inBrowser) {
 <template>
   <OPlusConfigProvider :locale="lang">
     <AppHeader class="ly-header" />
-    <OScroller show-type="hover" disabled-x auto-update-on-scroll-size>
-      <main class="ly-main">
-        <Content v-if="viewStore.isHomeView || viewStore.isCustomView" />
-        <LayoutDoc v-else />
-      </main>
-      <AppFooter :lang="locale" />
-    </OScroller>
+    <main class="ly-main">
+      <OScroller v-if="viewStore.isHomeView || viewStore.isCustomView" show-type="hover" disabled-x auto-update-on-scroll-size>
+        <Content />
+        <AppFooter :lang="locale" />
+      </OScroller>
+      <LayoutDoc v-else />
+    </main>
 
     <OCookieNotice
       ref="cookieRef"
@@ -124,46 +124,41 @@ if (inBrowser) {
   --layout-content-max-width: 1488px;
   --layout-content-padding: 10px;
 
-  --layout-doc-padding-top: 32px;
-  --layout-doc-padding-bottom: 72px;
+  --layout-doc-padding-top: 16px;
+  --layout-doc-padding-bottom: 24px;
 
   --layout-footer-height: 474px;
 
   --layout-screen-height: 100vh;
-
   --layout-content-min-height: calc(var(--layout-screen-height) - var(--layout-header-height));
+
+  @include respond('<=laptop') {
+    --layout-header-max-width: 100%;
+    --layout-header-padding: 5%;
+    --layout-doc-padding-top: 12px;
+    --layout-content-max-width: 100%;
+    --layout-content-padding: 5%;
+    --layout-footer-height: 438px;
+  }
 
   @include respond('<=laptop_s') {
     --layout-header-height: 64px;
   }
 
-  @include respond('<=laptop') {
-    --layout-header-max-width: 100%;
-    --layout-header-padding: 5%;
-
-    --layout-doc-padding-bottom: 56px;
-    --layout-content-max-width: 100%;
-    --layout-content-padding: 5%;
-
-    --layout-footer-height: 438px;
-  }
-
   @include respond('<=pad') {
     --layout-header-height: 56px;
     --layout-header-padding: 32px;
-
-    --layout-doc-padding-bottom: 40px;
     --layout-content-padding: 32px;
-
     --layout-footer-height: 434px;
+  }
+
+  @include respond('<=pad_v') {
+    --layout-doc-padding-top: 16px;
   }
 
   @include respond('phone') {
     --layout-header-padding: 24px;
-
     --layout-content-padding: 24px;
-
-    --layout-doc-padding-bottom: 24px;
   }
 }
 
@@ -174,16 +169,13 @@ if (inBrowser) {
 
 <style lang="scss" scoped>
 .o-scroller {
-  height: var(--layout-screen-height);
-  background-color: var(--o-color-fill1);
-  --scrollbar-height: calc(var(--layout-screen-height) - var(--layout-header-height) * 2 - 10px);
-  :deep(.o-scroller-container) {
-    scroll-padding-top: var(--layout-header-height);
-  }
+  height: 100%;
+  background-color: var(--o-color-fill2);
 }
+
 .ly-main {
-  //min-height: calc(var(--layout-content-min-height) + var(--layout-header-height));
-  background-color: var(--o-color-fill1);
+  height: var(--layout-screen-height);
   padding-top: var(--layout-header-height);
+  background-color: var(--o-color-fill1);
 }
 </style>

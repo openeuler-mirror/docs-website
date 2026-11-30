@@ -75,7 +75,7 @@ export const scrollToTop = (top: number = 0, smooth: boolean = true, disableScro
     return;
   }
 
-  const dom = document.querySelector('#app > .o-scroller > .o-scroller-container');
+  const dom = document.querySelector('.ly-main > .o-scroller > .o-scroller-container');
   if (!dom) {
     return;
   }
@@ -94,6 +94,9 @@ export const scrollToTop = (top: number = 0, smooth: boolean = true, disableScro
     setTimeout(() => {
       enableScrollEvent!();
       enableScrollEvent = null;
+      // 恢复监听后补发一次 scroll：归零产生的原生 scroll 已被拦截，
+      // 需让 OScrollbar 等按最终 scrollTop 同步一次
+      dom.dispatchEvent(new Event('scroll'));
     });
   }
 };

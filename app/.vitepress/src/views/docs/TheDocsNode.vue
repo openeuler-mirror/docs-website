@@ -42,15 +42,16 @@ const oscrollerDom = ref();
 const menuScrollDom = ref();
 
 const listenScroll = () => {
-  const contentHeight = oscrollerDom.value.querySelector('.docs-node').offsetHeight; // 内容区滚动高度
-  const menuHeight = menuScrollDom.value.scrollHeight; // 左侧菜单滚动高度
-
-  const contentTop = oscrollerDom.value.scrollTop - 350; // 内容区滚动距离
-  menuScrollDom.value.scrollTop = (menuHeight / contentHeight) * contentTop; // 左侧菜单应滚动的高度
+  const contentMax = oscrollerDom.value.scrollHeight - oscrollerDom.value.clientHeight; // 内容区最大滚动距离
+  const menuMax = menuScrollDom.value.scrollHeight - menuScrollDom.value.clientHeight; // 左侧菜单最大滚动距离
+  if (contentMax <= 0) return;
+  const contentTop = Math.max(oscrollerDom.value.scrollTop - 350, 0); // 顶部 350px 内菜单不滚动
+  const maxTop = Math.max(contentMax - 350, 1); // 内容不足 350px 可滚时防除零
+  menuScrollDom.value.scrollTop = (contentTop / maxTop) * menuMax; // 按滚动进度映射，滚到底时菜单正好滚到底
 };
 
 onMounted(() => {
-  oscrollerDom.value = document.querySelector('#app > .o-scroller > .o-scroller-container');
+  oscrollerDom.value = document.querySelector('.ly-main > .o-scroller > .o-scroller-container');
   menuScrollDom.value = document.querySelector('#menuScrollDom > .o-scroller-container');
   oscrollerDom.value?.addEventListener('scroll', listenScroll);
 });
@@ -63,6 +64,11 @@ onUnmounted(() => {
 const nodeScrollContainer = ref<HTMLElement>();
 const onScrollNodeAnchor = useDebounceFn(() => {
   if (nodeScrollContainer.value) {
+    if (nodeScrollContainer.value.scrollTop === 0) {
+      emits('change-node-index', 0);
+      return;
+    }
+    
     const idArr = nodeScrollContainer.value?.querySelector('.docs-node')?.querySelectorAll<HTMLElement>('[id]') || [];
     const distances: Array<{ index: number; top: number }> = [];
 
@@ -99,7 +105,7 @@ const onScrollNodeAnchor = useDebounceFn(() => {
 }, 100);
 
 onMounted(() => {
-  nodeScrollContainer.value = document.querySelector<HTMLElement>('#app > .o-scroller > .o-scroller-container')!;
+  nodeScrollContainer.value = document.querySelector<HTMLElement>('.ly-main > .o-scroller > .o-scroller-container')!;
   nodeScrollContainer.value?.addEventListener('scroll', onScrollNodeAnchor);
 });
 
@@ -152,9 +158,9 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 .docs-node {
+  flex: 1;
   background: var(--o-color-fill2);
-  min-height: calc(var(--layout-content-min-height) - var(--layout-doc-padding-top) - var(--layout-doc-padding-bottom) - 40px);
-  padding: 32px 40px 56px;
+  padding-bottom: 16px;
   border-radius: var(--o-radius-xs);
 }
 .node-title {
@@ -218,9 +224,6 @@ onUnmounted(() => {
 }
 
 @include respond('<=laptop') {
-  .docs-node {
-    padding: 24px;
-  }
   .node-title {
     margin-bottom: 12px;
   }
@@ -239,9 +242,6 @@ onUnmounted(() => {
 }
 
 @include respond('phone') {
-  .docs-node {
-    padding: 12px;
-  }
   .node-title {
     margin-bottom: 8px;
     @include h2;

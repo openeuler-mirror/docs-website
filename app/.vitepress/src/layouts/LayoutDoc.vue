@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, computed, watch, onUpdated, onUnmounted, shallowRef, nextTick } from 'vue';
 import { useRouter, useData, inBrowser, useRoute } from 'vitepress';
-import { OIcon, useMessage } from '@opensig/opendesign';
+import { useMessage } from '@opensig/opendesign';
+import { ODocLayout } from '@opendesign-plus/components';
 
 import DocFooter from '@/components/doc/DocFooter.vue';
 import DocType from '@/components/doc/DocType.vue';
@@ -18,8 +19,6 @@ import TheDocsArticle from '@/views/docs/TheDocsArticle.vue';
 import TheDocsNode from '@/views/docs/TheDocsNode.vue';
 import TheSearchResult from '@/views/search/TheSearchResult.vue';
 
-import IconExpand from '~icons/app/icon-expand.svg';
-
 import { useLocale } from '@/composables/useLocale';
 import { useScreen } from '@/composables/useScreen';
 import { useSearchingStore } from '@/stores/common';
@@ -32,7 +31,7 @@ import { getDomId } from '@/utils/common';
 import { refreshSelectedMenuItemPosition } from '@/utils/refresh-ui';
 
 const { hash, lang } = useData();
-const { lePad, isPhone, size } = useScreen();
+const { lePad, lePadV, size } = useScreen();
 
 const router = useRouter();
 const route = useRoute();
@@ -144,7 +143,7 @@ const scrollIntoTitle = async () => {
         contentDom.querySelector<HTMLElement>(`#user-content-${getDomId(hash.slice(1))}`) ||
         contentDom.querySelector<HTMLElement>(hash) ||
         contentDom.querySelector<HTMLElement>(`[name='${hash.slice(1)}']`);
-      const scrollContainer = document.querySelector<HTMLElement>('#app > .o-scroller > .o-scroller-container');
+      const scrollContainer = document.querySelector<HTMLElement>('.ly-main > .o-scroller > .o-scroller-container');
       if (target && scrollContainer) {
         await scrollIntoView(target, scrollContainer);
       }
@@ -186,7 +185,11 @@ const docsMenu = computed(() => {
 
 // -------------------- 搜索 --------------------
 const version = ref('');
-const isSidebarHidden = ref(true);
+const isSidebarHidden = ref(lePad.value);
+
+watch(lePad, (val) => {
+  isSidebarHidden.value = val;
+});
 
 watch(
   () => route.path,
@@ -206,11 +209,6 @@ watch(
     immediate: true,
   }
 );
-
-// -------------------- 屏幕小于1200px后，切换是否折叠--------------------
-const switchMenu = () => {
-  isSidebarHidden.value = !isSidebarHidden.value;
-};
 
 // -------------------- 代码块复制 --------------------
 const { t } = useLocale();
@@ -473,312 +471,85 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="ly-container">
-    <template v-if="docsMenu.length > 0">
-      <div v-if="!isPhone" class="doc-sidebar" :class="{ 'is-closed': lePad && isSidebarHidden }">
-        <DocType :version="version" @refresh="onPageChange" />
-        <DocVersion v-if="!viewStore.isCommonView" :version="version" />
-        <DocSearch @switchVisible="isSidebarHidden = true" />
-        <DocMenu
-          v-analytics.catchBubble="reportMenuClick"
-          v-model="menuVal"
-          v-model:expanded="menuExpandedKeys"
-          :items="docsMenu"
-          :recursion="!viewStore.isOverview"
-          :node-index="nodeIndex"
-          @click="onClickMenuItem"
-          @click-title="onClickMenuTitle"
-        />
-        <div class="menu-opener" @click="switchMenu">
-          <div class="opener-thumb"></div>
-        </div>
-      </div>
-      <div v-if="isPhone" class="doc-sidebar-mb">
-        <div class="sidebar-top">
-          <div class="menu-opener-mb" :class="{ 'menu-opener-mb-active': !isSidebarHidden }">
-            <OIcon class="icon-expand" @click="switchMenu"><IconExpand /></OIcon>
-            <DocTypeMobile :version="version" @refresh="onPageChange" />
-          </div>
-          <DocVersionMobile v-if="!viewStore.isCommonView" :version="version" />
-        </div>
-      </div>
-      <div v-if="isPhone" class="doc-menu-mb" :class="[isSidebarHidden ? 'is-closed' : '']">
-        <DocSearch @switchVisible="isSidebarHidden = true" />
-        <DocMenu
-          v-model="menuVal"
-          v-model:expanded="menuExpandedKeys"
-          :items="docsMenu"
-          :recursion="!viewStore.isOverview"
-          :node-index="nodeIndex"
-          @click="onClickMenuItem"
-          @click-title="onClickMenuTitle"
-        />
-      </div>
-      <div ref="maskRef" class="aside-mask" @click="switchMenu"></div>
+  <ODocLayout
+    v-model:collapsed="isSidebarHidden"
+    class="ly-container"
+    :has-sider="docsMenu.length > 0"
+    :has-anchor="false"
+    :has-float="false"
+  >
+    <template #sider>
+      <DocType :version="version" @refresh="onPageChange" />
+      <DocVersion v-if="!viewStore.isCommonView" :version="version" />
+      <DocSearch @switchVisible="isSidebarHidden = true" />
+      <DocMenu
+        v-analytics.catchBubble="reportMenuClick"
+        v-model="menuVal"
+        v-model:expanded="menuExpandedKeys"
+        :items="docsMenu"
+        :recursion="!viewStore.isOverview"
+        :node-index="nodeIndex"
+        @click="onClickMenuItem"
+        @click-title="onClickMenuTitle"
+      />
     </template>
-
-    <!-- 文档右侧内容 -->
-    <div class="ly-doc" :class="{ 'ly-doc-no-menu': !nodeStore.currentNode }">
-      <DocBreadCrumb v-if="!isPhone" />
-      <div class="doc-content">
-        <!-- 文档模块总览 -->
-        <TheDocsNode v-if="!searchStore.isSearching && viewStore.isOverview" @change-node-index="onChangeNodeIndex" />
-        <!-- 文档内容 -->
-        <TheDocsArticle
-          v-else-if="!searchStore.isSearching && !viewStore.isOverview"
-          @change-anchor="onChangeAnchor"
-          @page-change="onPageChange"
-          @update-menu-expaned="updateExpandedKeys"
-          @click-hash-link="scrollIntoTitle"
-        />
-        <!-- 搜索结果 -->
-        <TheSearchResult v-else :node="docsMenu" />
+    <template #header-title>
+      <DocTypeMobile :version="version" @refresh="onPageChange" />
+    </template>
+    <template #header-right>
+      <DocVersionMobile v-if="!viewStore.isCommonView" :version="version" />
+    </template>
+    <template #content="{ scroller }">
+      <div class="ly-doc">
+        <DocBreadCrumb v-if="!lePadV && !searchStore.isSearching" />
+        <div class="doc-content">
+          <!-- 文档模块总览 -->
+          <TheDocsNode v-if="!searchStore.isSearching && viewStore.isOverview" @change-node-index="onChangeNodeIndex" />
+          <!-- 文档内容：保持挂载，避免搜索返回后 lean 组件重渲染导致正文空白，搜索态仅隐藏 -->
+          <TheDocsArticle
+            v-if="!viewStore.isOverview"
+            v-show="!searchStore.isSearching"
+            @change-anchor="onChangeAnchor"
+            @navigate="onPageChange"
+            @update-menu-expaned="updateExpandedKeys"
+            @click-hash-link="scrollIntoTitle"
+          />
+          <!-- 搜索结果 -->
+          <TheSearchResult v-if="searchStore.isSearching" :node="docsMenu" :scroller="scroller" />
+        </div>
+        <DocFooter />
       </div>
-      <DocFooter />
-    </div>
-
-    <!-- 文档选中捉虫 -->
-    <DocBug v-if="nodeStore.currentNode" />
-    <!-- 右侧悬浮组件 -->
-    <FloatingButtonDocs />
-  </div>
+      <!-- 文档选中捉虫 -->
+      <DocBug v-if="nodeStore.currentNode" />
+      <!-- 右侧悬浮组件 -->
+      <FloatingButtonDocs />
+    </template>
+  </ODocLayout>
 </template>
 
 <style lang="scss">
-.ly-container {
-  --layout-doc-content-max-width: 1064px;
-  --layout-doc-content-padding: 24px 40px;
+// 菜单高度约束（原 .doc-sidebar 样式迁移）
+.ly-container.o-doc-layout.o-scroller .o-doc-layout-sider .doc-menu {
+  height: calc(100% - 150px);
 
-  // 菜单左间距
-  --layout-doc-menu-offset-left: max(calc(64px + (var(--vw100) - 1920px) / 2), 64px);
-  // 菜单宽度
-  --layout-doc-menu-width: 272px;
-  // 菜单文档间距
-  --layout-doc-menu-gap: 32px;
-  // 文档左间距
-  --layout-doc-offset-left: calc(var(--layout-doc-menu-width) + var(--layout-doc-menu-offset-left) + var(--layout-doc-menu-gap));
-  // 文档右间距
-  --layout-doc-offset-right: max(calc(140px + (var(--vw100) - 1920px) / 2), 140px);
-
-  @include respond('<=laptop') {
-    --layout-doc-content-padding: 24px 40px;
-    --layout-doc-menu-offset-left: max(calc(40px + (var(--vw100) - 1920px) / 2), 40px);
-    --layout-doc-menu-width: 206px;
-    --layout-doc-menu-gap: 24px;
-    --layout-doc-offset-right: 112px;
-  }
-
-  @include respond('<=pad') {
-    --layout-doc-content-padding: 12px 40px;
-    --layout-doc-menu-offset-left: max(calc(2px + (var(--vw100) - 1920px) / 2), 32px);
-    --layout-doc-menu-gap: 32px;
-    --layout-doc-offset-left: var(--layout-doc-menu-gap);
-    --layout-doc-width: min(1200px, calc(var(--vw100) - var(--layout-doc-menu-offset-left) - var(--layout-doc-offset-right)));
-    --layout-doc-offset-right: 92px;
-  }
-  @include respond('phone') {
-    --layout-doc-content-padding: 12px;
-    --layout-doc-menu-offset-left: max(calc(24px + (var(--vw100) - 1920px) / 2), 24px);
-    --layout-doc-menu-gap: 24px;
-    --layout-doc-offset-left: var(--layout-doc-menu-gap);
-    --layout-doc-width: min(1200px, calc(var(--vw100) - var(--layout-doc-menu-offset-left) * 2));
+  @media (max-width: 1200px) {
+    height: calc(100% - 124px);
   }
 }
 </style>
 
 <style lang="scss" scoped>
-.doc-sidebar {
-  position: fixed;
-  top: var(--layout-header-height);
-  z-index: 35;
-  bottom: 0;
-  left: 0;
-  padding-left: var(--layout-doc-menu-offset-left);
-  padding-top: var(--layout-doc-padding-top);
-  padding-bottom: var(--layout-doc-padding-top);
-
-  :deep(.doc-menu) {
-    height: calc(100% - 150px);
-  }
-}
-@include respond('<=pad') {
-  .doc-sidebar {
-    bottom: 0;
-    background-color: var(--o-color-fill2);
-    padding-left: 24px;
-    padding-right: 12px;
-    padding-top: 24px;
-    padding-bottom: 24px;
-
-    :deep(.doc-menu) {
-      height: calc(100% - 124px);
-
-      .o-scroller {
-        padding-right: 24px;
-      }
-    }
-  }
-}
-
-.menu-opener {
-  --thumb-height: 32px;
-  --thumb-width: 3px;
-  --padding-h: 16px;
-  --padding-l: 6px;
-  --padding-r: 6px;
-  --height: calc(var(--padding-h) * 2 + var(--thumb-height));
-  background-color: var(--o-color-fill2);
-  cursor: pointer;
-  font-size: 24px;
-  padding: var(--padding-h);
-  padding-left: var(--padding-l);
-  padding-right: var(--padding-r);
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translate(100%, -50%);
-  transition:
-    background-color 0.2s linear,
-    border-radius 0.5s linear;
-  z-index: 5;
-  border-radius: 0 var(--o-radius-s) var(--o-radius-s) 0;
-  margin-right: 1px;
-
-  @include hover {
-    :deep(.opener-thumb) {
-      background-color: var(--o-color-primary1);
-    }
-  }
-}
-@include respond('>pad') {
-  .menu-opener {
-    display: none;
-  }
-}
-@include respond('phone') {
-  .menu-opener {
-    display: none;
-  }
-}
-.opener-thumb {
-  background-color: var(--o-color-info3);
-  border-radius: 100px;
-  height: var(--thumb-height);
-  width: var(--thumb-width);
-}
-.doc-sidebar.is-closed {
-  transform: translate(-100%);
-  .menu-opener {
-    border-radius: 0 var(--o-radius-s) var(--o-radius-s) 0;
-    box-shadow: var(--o-shadow-2);
-
-    @include hover {
-      :deep(.opener-thumb) {
-        background-color: var(--o-color-primary1);
-      }
-    }
-  }
-  & + .aside-mask {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
-.doc-sidebar.is-closed + .aside-mask {
-  opacity: 0;
-}
-
-.doc-sidebar-mb {
-  width: 100%;
-  position: fixed;
-  z-index: 35;
-  top: var(--layout-header-height);
-  left: 0;
-}
-.sidebar-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 24px;
-  background-color: var(--o-color-fill2);
-  box-shadow: var(--o-shadow-2);
-}
-.menu-opener-mb {
-  display: flex;
-  align-items: center;
-  color: var(--o-color-info1);
-
-  .icon-expand {
-    font-size: 24px;
-  }
-}
-.menu-opener-mb-active {
-  .o-icon {
-    transform: rotate(-180deg);
-  }
-}
-.doc-menu-mb {
-  width: 255px;
-  height: calc(100% - var(--layout-header-height) - 48px);
-  background-color: var(--o-color-fill2);
-  padding: 16px 4px 16px 24px;
-  position: fixed;
-  z-index: 35;
-  top: calc(var(--layout-header-height) + 48px);
-  left: 0;
-}
-.doc-menu-mb.is-closed {
-  transform: translate(-100%);
-  & + .aside-mask {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
-.doc-menu-mb.is-closed + .aside-mask {
-  opacity: 0;
-}
-
-.aside-mask {
-  background-color: var(--o-color-mask1);
-  bottom: 0;
-  content: '';
-  left: 0;
-  opacity: 0;
-  pointer-events: none;
-  position: fixed;
-  right: 0;
-  top: 0;
-  transition: var(--all-transition);
-  z-index: 34;
-}
-@include respond('<=pad') {
-  .aside-mask {
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
-
 .ly-doc {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--layout-header-height));
   padding-top: var(--layout-doc-padding-top);
   padding-bottom: var(--layout-doc-padding-bottom);
-  margin-left: var(--layout-doc-offset-left);
-  margin-right: var(--layout-doc-offset-right);
-  width: var(--layout-doc-width);
-  @include respond('phone') {
-    padding-top: calc(var(--layout-doc-padding-top) + 40px);
-  }
-}
 
-.ly-doc-no-menu {
-  max-width: var(--layout-content-max-width);
-  margin-left: max(calc(226px + (var(--vw100) - 1920px) / 2), 64px);
-
-  @include respond('<=laptop') {
-    margin-left: max(calc(64px + (var(--vw100) - 1920px) / 2), 64px);
-  }
-
-  @include respond('phone') {
-    padding-top: 24px;
-    margin-left: var(--layout-doc-offset-left);
+  .doc-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
   }
 }
 </style>

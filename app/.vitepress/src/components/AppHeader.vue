@@ -337,6 +337,9 @@ watch(
     :code-data="sourceCode"
     :lang-data="langList.length > 2 ? langData : {}"
     class="header-mb"
+    :class="{
+      'is-line': !viewStore.isHomeView && !viewStore.isCustomView
+    }"
     @go-home="goHome"
     @lang-click="changeLanguage"
   >
@@ -459,6 +462,13 @@ watch(
     .o-theme-switcher {
       margin-top: 12px;
     }
+  }
+}
+
+.header-mb.is-line {
+  :deep(.header-box) {
+    border-bottom: 1px solid var(--o-color-control4);
+    box-shadow: none;
   }
 }
 </style>

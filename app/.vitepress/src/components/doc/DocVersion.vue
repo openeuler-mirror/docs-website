@@ -117,6 +117,7 @@ const changeVersion = async (item: { value: string; href?: string }) => {
 }
 
 .version-dropdown-active {
+  font-weight: 600;
   color: var(--o-color-primary1);
   background-color: var(--o-color-control3-light);
   @include hover {
@@ -127,9 +128,9 @@ const changeVersion = async (item: { value: string; href?: string }) => {
 
 .o-dropdown {
   display: inline-block;
-  margin-bottom: 24px;
+  margin-bottom: 32px;
   @include respond('<=laptop') {
-    margin-bottom: 16px;
+    margin-bottom: 24px;
   }
 }
 

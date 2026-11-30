@@ -35,7 +35,7 @@ const listenScroll = () => {
 };
 
 onMounted(() => {
-  oscrollerDom.value = document.querySelector('#app > .o-scroller > .o-scroller-container');
+  oscrollerDom.value = document.querySelector('.ly-main > .o-scroller > .o-scroller-container');
   oscrollerDom.value?.addEventListener('scroll', listenScroll);
 });
 
@@ -119,7 +119,7 @@ onMounted(() => {
   }
 }
 .dark-nav {
-  border: 1px solid var(--o-color-control4-light);
+  border: 1px solid var(--o-color-control4);
 }
 .feedback-wrap {
   display: flex;
