@@ -88,7 +88,7 @@ const onClickItem = async (href: string) => {
 
 <template>
   <div class="doc-type-mb" @click="showDlg = true">
-    <p class="text">{{ nodeStore.moduleNode?.label }}</p>
+    <p class="text">{{ nodeStore.moduleNode?.label || t('common.docCenter') }}</p>
     <OIcon class="icon"><IconChevronDown /></OIcon>
   </div>
 
@@ -153,6 +153,7 @@ const onClickItem = async (href: string) => {
   display: inline-flex;
   font-size: 14px;
   line-height: 22px;
+  cursor: pointer;
 
   .text {
     max-width: 50vw;

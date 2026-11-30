@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vitepress';
+import { computed } from 'vue';
+import { useData, useRoute, useRouter } from 'vitepress';
 import { OBreadcrumb, OBreadcrumbItem, OIcon } from '@opensig/opendesign';
 
 import { useLocale } from '@/composables/useLocale';
@@ -12,21 +12,12 @@ import IconChevronRight from '~icons/app/icon-chevron-right.svg';
 import { useVersionStore } from '@/stores/version';
 
 const route = useRoute();
+const { page } = useData();
 const { t, locale } = useLocale();
 const viewStore = useViewStore();
 const nodeStore = useNodeStore();
 const searchStore = useSearchingStore();
 const versionStore = useVersionStore();
-
-const noMenuLabel = ref('');
-
-onMounted(() => {
-  setTimeout(() => {
-    if (!nodeStore.currentNode) {
-      noMenuLabel.value = document.querySelector('.markdown-body h1 .title')?.textContent || '';
-    }
-  }, 300);
-});
 
 // -------------------- 是否需要显示模块节点 --------------------
 const showModuleItem = computed(() => {
@@ -41,7 +32,7 @@ const showModuleItem = computed(() => {
 // -------------------- 当前节点标题 --------------------
 const currentTitle = computed(() => {
   if (!nodeStore.currentNode) {
-    return noMenuLabel.value;
+    return page.value.title || '-';
   }
 
   return viewStore.isOverview ? nodeStore.moduleNode?.label : nodeStore.pageNode?.label;
