@@ -56,7 +56,21 @@ const menuValue = useVModel(props, 'modelValue', emits);
 const expanded = useVModel(props, 'expanded', emits);
 
 // ================ 一键展开/收起 ================
-// 收集全部可展开节点 id
+// 实际渲染在菜单中的节点，与模板渲染口径保持一致
+const displayItems = computed<DocMenuNodeT[]>(() => {
+  if (props.items.length === 0) {
+    return [];
+  }
+  const root = props.items[0];
+  const children = isArray(root.children) ? root.children : [];
+  // 手册只有一篇文章且和手册名相同
+  if (children.length === 1 && children[0].label === root.label) {
+    return isArray(children[0].children) ? children[0].children : [];
+  }
+  return children;
+});
+
+// 收集全部可展开节点 id，仅统计实际渲染的节点
 const allExpandIds = computed(() => {
   const ids: string[] = [];
   const walk = (node: DocMenuNodeT) => {
@@ -65,9 +79,7 @@ const allExpandIds = computed(() => {
       node.children.forEach(walk);
     }
   };
-  if (props.items.length > 0) {
-    walk(props.items[0]);
-  }
+  displayItems.value.forEach(walk);
   return ids;
 });
 
@@ -110,24 +122,13 @@ const reportTocNodePath = (node: DocMenuNodeT) => {
           <div class="menu-title">
             <OIcon class="title-icon"><IconDocMenu /></OIcon>
             <span class="title-text">{{ items[0].label }}</span>
-            <OButton variant="text" size="medium" class="fold-button" @click="toggleAllExpanded">
+            <OButton v-if="allExpandIds.length > 0" variant="text" size="medium" class="fold-button" @click="toggleAllExpanded">
               <template #icon>
                 <IconMenuExpand />
               </template>
             </OButton>
           </div>
-          <!-- 手册只有一篇文章且和手册名相同 -->
-          <template v-if="items[0].children.length === 1 && items[0].children[0].label === items[0].label">
-            <RecursionMenuItem
-              v-for="item in items[0].children[0].children"
-              :key="item.id"
-              :node="item"
-              @click="(el) => emits('click', el)"
-            />
-          </template>
-          <template v-else>
-            <RecursionMenuItem v-for="item in items[0].children" :key="item.id" :node="item" @click="(el) => emits('click', el)" />
-          </template>
+          <RecursionMenuItem v-for="item in displayItems" :key="item.id" :node="item" @click="(el) => emits('click', el)" />
         </template>
       </RecursionMenu>
 
