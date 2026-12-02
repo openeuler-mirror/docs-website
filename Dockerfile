@@ -38,7 +38,7 @@ RUN cd /src/website && hugo -b / --minify && \
     cp -rf /src/website/public/* /usr/share/nginx/www/ && \
     rm -rf /src/*
 
-RUN sed -i "s|repo.openeuler.org|mirrors.nju.edu.cn/openeuler|g" /etc/yum.repos.d/openEuler.repo \
+RUN sed -i "s|repo.openeuler.org|mirrors.huaweicloud.com/openeuler|g" /etc/yum.repos.d/openEuler.repo \
     && sed -i '/metalink/d' /etc/yum.repos.d/openEuler.repo \
     && sed -i '/metadata_expire/d' /etc/yum.repos.d/openEuler.repo \
     && yum update -y \
