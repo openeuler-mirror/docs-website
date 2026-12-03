@@ -20,6 +20,11 @@ execSync(`node fetch-footer-json.js`, {
   cwd: SCRIPTS_PATH,
 });
 
+execSync(`node fetch-nav-json.js`, {
+  stdio: 'inherit',
+  cwd: SCRIPTS_PATH,
+});
+
 execSync(`node merge-redirect.js ${args.join(' ')}`, {
   stdio: 'inherit',
   cwd: SCRIPTS_PATH,

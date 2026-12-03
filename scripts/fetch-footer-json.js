@@ -47,7 +47,11 @@ for (const loc of locales) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
 
-    JSON.parse(text); // 校验合法 JSON
+    const parsed = JSON.parse(text); // 校验合法 JSON
+    // 结构校验：footer JSON 必须为对象且含数组型 quickNav，异常走 catch 保留本地副本，不用坏数据覆盖
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.quickNav)) {
+      throw new Error('invalid footer JSON: quickNav missing');
+    }
     mkdirSync(dirname(outFile), { recursive: true });
     writeFileSync(outFile, text, 'utf8');
     console.log(`[fetch-footer-json] ${url} -> ${outFile.slice(root.length + 1)}`);

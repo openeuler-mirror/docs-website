@@ -13,6 +13,7 @@ import { login, logout, tryToLogin } from '@/shared/login';
 import { useAppearance } from '@/stores/common';
 import { useScreen } from '@/composables/useScreen';
 import { useLocale } from '@/composables/useLocale';
+import { useNavData } from '@/composables/useNavData';
 import { useViewStore } from '@/stores/view';
 import { useUserInfoStore } from '@/stores/user';
 
@@ -73,8 +74,8 @@ onMounted(() => {
   appearanceStore.theme = theme === 'dark' ? 'dark' : 'light';
 });
 
-// 导航数据
-const navData = computed(() => t('header.NAV_ROUTER'));
+// 导航数据（官网共享 JSON：构建期固化 + 运行时刷新，官网站内相对链接由 useNavData 补官网域名）
+const { navData } = useNavData();
 const logoUrl = computed(() => (appearanceStore.theme === 'light' ? logo_light : logo_dark));
 const sourceCode = computed(() => t('header.SOURCE_CODE'));
 const searchValue = computed(() => t('header.SEARCH'));

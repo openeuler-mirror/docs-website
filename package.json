@@ -6,7 +6,7 @@
     "dev": "node scripts/dev.js",
     "dev:clone": "node scripts/clone-docs.js",
     "dev:toc": "node scripts/gen-toc.js",
-    "dev:app": "node scripts/fetch-footer-json.js && vitepress dev app",
+    "dev:app": "node scripts/fetch-footer-json.js && node scripts/fetch-nav-json.js && vitepress dev app",
     "build": "node scripts/change-robots-txt-domain.js && node scripts/build.js $VERSION",
     "build:debug": "set DEBUG=true && vitepress build app",
     "postbuild": "node scripts/append-llms.js && node scripts/gen-sitemap-index.js",

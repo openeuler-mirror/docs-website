@@ -15,7 +15,8 @@ const viewStore = useViewStore();
 const baseUrl = import.meta.env.VITE_MAIN_DOMAIN_URL;
 
 // 官网 JSON 中链接为完整 URL（env 烙死）或官网站内相对路径，相对路径补官网域名
-const toUrl = (href: string) => (href.includes('http') ? href : `${baseUrl}${href}`);
+// startsWith 与 nav 的 useNavData.isExternal 口径一致（includes 会误判含 http 字样的相对路径）
+const toUrl = (href: string) => (href.startsWith('http') ? href : `${baseUrl}${href}`);
 
 const quickNav = computed(() =>
   footerData.value.quickNav.map((group) => ({
